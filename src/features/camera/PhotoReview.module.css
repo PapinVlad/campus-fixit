@@ -1,0 +1,21 @@
+.review {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* contain: show the whole frame that will be saved, without cropping. */
+.image {
+  display: block;
+  width: 100%;
+  max-height: 55dvh;
+  border-radius: var(--radius-md);
+  object-fit: contain;
+  background: var(--color-camera-bg);
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}

@@ -1,0 +1,35 @@
+.problem {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-6) var(--space-4);
+  padding-top: calc(var(--touch-target) + var(--space-6) + env(safe-area-inset-top));
+  overflow-y: auto;
+  color: var(--color-text);
+  background: var(--color-bg);
+}
+
+.title {
+  font-size: var(--text-lg);
+  line-height: 1.2;
+}
+
+.steps {
+  margin: 0;
+  padding-left: var(--space-6);
+}
+
+.hint {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}

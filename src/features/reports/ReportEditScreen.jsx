@@ -1,5 +1,5 @@
 import { useNavigate, useParams } from 'react-router'
-import { addPhoto, deletePhoto, updateReport } from '../../db/reportsRepository.js'
+import { saveReportEdit } from '../../db/reportsRepository.js'
 import { useReport } from '../../hooks/useReport.js'
 import styles from './ReportEditScreen.module.css'
 import ReportForm from './ReportForm.jsx'
@@ -16,13 +16,7 @@ export default function ReportEditScreen() {
   const detailPath = `/reports/${report.id}`
 
   async function handleSubmit({ fields, newPhotos, removedPhotoIds }) {
-    await updateReport(report.id, fields)
-    for (const photo of newPhotos) {
-      await addPhoto(report.id, photo)
-    }
-    for (const photoId of removedPhotoIds) {
-      await deletePhoto(photoId)
-    }
+    await saveReportEdit(report.id, fields, { newPhotos, removedPhotoIds })
     navigate(detailPath)
   }
 

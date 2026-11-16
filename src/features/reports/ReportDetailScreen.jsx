@@ -5,6 +5,7 @@ import BlobImage from '../../components/BlobImage.jsx'
 import ConfirmDialog from '../../components/ConfirmDialog.jsx'
 import { deleteReport, setStatus } from '../../db/reportsRepository.js'
 import { useReport } from '../../hooks/useReport.js'
+import { formatHeading, formatTilt } from '../../lib/compass.js'
 import { formatDateTime } from '../../lib/formatTime.js'
 import controls from '../../styles/controls.module.css'
 import CategoryChip from './CategoryChip.jsx'
@@ -86,11 +87,12 @@ export default function ReportDetailScreen() {
           <dt>Location</dt>
           <dd>
             {hasLocation ? `${report.lat.toFixed(5)}, ${report.lng.toFixed(5)}` : NOT_RECORDED}
+            {hasLocation && report.accuracy !== null && ` (±${Math.round(report.accuracy)} m)`}
           </dd>
           <dt>Camera heading</dt>
-          <dd>{report.heading !== null ? `${Math.round(report.heading)}°` : NOT_RECORDED}</dd>
+          <dd>{report.heading !== null ? formatHeading(report.heading) : NOT_RECORDED}</dd>
           <dt>Camera tilt</dt>
-          <dd>{report.tilt !== null ? `${Math.round(report.tilt)}°` : NOT_RECORDED}</dd>
+          <dd>{report.tilt !== null ? formatTilt(report.tilt) : NOT_RECORDED}</dd>
         </dl>
       </section>
 

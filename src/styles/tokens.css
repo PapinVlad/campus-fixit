@@ -25,6 +25,11 @@
   --color-status-resolved-bg: #dcfce7;
   --color-status-resolved-text: #14532d;
 
+  /* Camera: white text on a dark scrim stays readable over any picture */
+  --color-camera-bg: #000000;
+  --color-hud-text: #ffffff;
+  --color-hud-scrim: rgb(0 0 0 / 0.6);
+
   /* Type */
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --text-xs: 0.75rem;

@@ -11,6 +11,7 @@ import {
   deleteReport,
   getPhotosForReport,
   getReport,
+  saveReportEdit,
   setStatus,
   updateReport,
 } from './reportsRepository.js'
@@ -68,6 +69,33 @@ describe('createReport', () => {
     expect(photos[0].thumb).toBeInstanceOf(Blob)
   })
 
+  it('saves the location and camera direction recorded by the evidence camera', async () => {
+    const id = await createReport(
+      { ...brokenLight, lat: 55.8437, lng: -4.4299, accuracy: 8, heading: 47, tilt: -12 },
+      [{ ...fakePhoto(), heading: 47, tilt: -12, createdAt: 1000 }],
+    )
+
+    expect(await getReport(id)).toMatchObject({
+      lat: 55.8437,
+      lng: -4.4299,
+      accuracy: 8,
+      locationSource: 'gps',
+      heading: 47,
+      tilt: -12,
+    })
+    const [photo] = await getPhotosForReport(id)
+    expect(photo).toMatchObject({ heading: 47, tilt: -12, createdAt: 1000 })
+  })
+
+  it('leaves the location source empty when there are no coordinates', async () => {
+    const id = await createReport(brokenLight, [fakePhoto()])
+
+    expect((await getReport(id)).locationSource).toBeNull()
+    const [photo] = await getPhotosForReport(id)
+    expect(photo).toMatchObject({ heading: null, tilt: null })
+    expect(photo.createdAt).toBeTypeOf('number')
+  })
+
   it('saves nothing when a photo cannot be stored', async () => {
     // A function cannot be cloned into IndexedDB, so adding this photo fails.
     const badPhoto = { blob: () => {}, thumb: null }
@@ -97,6 +125,57 @@ describe('updateReport', () => {
     expect(report.category).toBe('other')
     expect(report.description).toBe('Car park B, near the entrance')
     expect(report.updatedAt).toBeGreaterThan(1)
+  })
+})
+
+describe('saveReportEdit', () => {
+  it('changes the fields, removes and adds photos in one call', async () => {
+    const id = await createReport(brokenLight, [fakePhoto(), fakePhoto()])
+    await db.reports.update(id, { updatedAt: 1 })
+    const [removed, kept] = await getPhotosForReport(id)
+
+    await saveReportEdit(
+      id,
+      { title: 'Street light flickering' },
+      { newPhotos: [fakePhoto()], removedPhotoIds: [removed.id] },
+    )
+
+    const report = await getReport(id)
+    expect(report.title).toBe('Street light flickering')
+    expect(report.updatedAt).toBeGreaterThan(1)
+
+    const photoIds = (await getPhotosForReport(id)).map((photo) => photo.id)
+    expect(photoIds).toHaveLength(2)
+    expect(photoIds).toContain(kept.id)
+    expect(photoIds).not.toContain(removed.id)
+  })
+
+  it('rolls back the whole edit when a new photo cannot be stored', async () => {
+    const id = await createReport(brokenLight, [fakePhoto(), fakePhoto()])
+    const before = await getPhotosForReport(id)
+    // A function cannot be cloned into IndexedDB, so adding this photo fails.
+    const badPhoto = { blob: () => {}, thumb: null }
+
+    await expect(
+      saveReportEdit(
+        id,
+        { title: 'Street light flickering' },
+        { newPhotos: [badPhoto], removedPhotoIds: [before[0].id] },
+      ),
+    ).rejects.toThrow()
+
+    // The add is the last step: the title change and the delete before it are undone.
+    expect((await getReport(id)).title).toBe('Broken street light')
+    const after = await getPhotosForReport(id)
+    expect(after.map((photo) => photo.id)).toEqual(before.map((photo) => photo.id))
+  })
+
+  it('adds no photos when the report does not exist', async () => {
+    await expect(
+      saveReportEdit(999, { title: 'Ghost' }, { newPhotos: [fakePhoto()] }),
+    ).rejects.toThrow('not found')
+
+    expect(await db.photos.count()).toBe(0)
   })
 })
 

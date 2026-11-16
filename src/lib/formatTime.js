@@ -4,6 +4,11 @@ const dateTimeFormat = new Intl.DateTimeFormat('en-GB', {
   timeStyle: 'short',
 })
 
+const clockFormat = new Intl.DateTimeFormat('en-GB', {
+  dateStyle: 'medium',
+  timeStyle: 'medium',
+})
+
 const MINUTE = 60 * 1000
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
@@ -17,6 +22,11 @@ export function formatRelativeTime(timestamp, now = Date.now()) {
   if (elapsed < DAY) return relativeFormat.format(-Math.floor(elapsed / HOUR), 'hour')
   if (elapsed < 7 * DAY) return relativeFormat.format(-Math.floor(elapsed / DAY), 'day')
   return dateTimeFormat.format(timestamp)
+}
+
+// "16 Nov 2026, 14:05:09" — with seconds, for the camera clock
+export function formatClock(timestamp) {
+  return clockFormat.format(timestamp)
 }
 
 // "16 Nov 2026, 14:05"

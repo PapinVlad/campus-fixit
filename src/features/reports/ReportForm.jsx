@@ -21,6 +21,8 @@ function validate({ title, category }) {
 export default function ReportForm({
   initialValues = { title: '', description: '', category: '' },
   existingPhotos = [],
+  // Photos taken before the form opened (the evidence camera), already compressed.
+  initialPhotos = [],
   submitLabel,
   cancelTo,
   onSubmit,
@@ -28,8 +30,11 @@ export default function ReportForm({
   const [title, setTitle] = useState(initialValues.title)
   const [description, setDescription] = useState(initialValues.description)
   const [category, setCategory] = useState(initialValues.category)
-  // Photos picked in this form, already compressed: { key, blob, thumb }.
-  const [newPhotos, setNewPhotos] = useState([])
+  // Photos not saved yet, already compressed: { key, blob, thumb }.
+  // A camera photo also carries heading, tilt and createdAt.
+  const [newPhotos, setNewPhotos] = useState(() =>
+    initialPhotos.map((photo) => ({ key: crypto.randomUUID(), ...photo })),
+  )
   // Saved photos the user removed. They are only deleted on Save.
   const [removedPhotoIds, setRemovedPhotoIds] = useState([])
   const [errors, setErrors] = useState({})
@@ -65,7 +70,8 @@ export default function ReportForm({
     try {
       await onSubmit({
         fields: { title: title.trim(), description: description.trim(), category },
-        newPhotos: newPhotos.map(({ blob, thumb }) => ({ blob, thumb })),
+        // The repository picks the fields it stores; `key` is only for React.
+        newPhotos,
         removedPhotoIds,
       })
     } catch {
