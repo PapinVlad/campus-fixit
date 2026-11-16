@@ -1,28 +1,39 @@
 import { Navigate, Route, Routes } from 'react-router'
+import OfflineBanner from '../components/OfflineBanner.jsx'
 import CaptureScreen from '../features/camera/CaptureScreen.jsx'
 import MapScreen from '../features/map/MapScreen.jsx'
 import ReportDetailScreen from '../features/reports/ReportDetailScreen.jsx'
 import ReportEditScreen from '../features/reports/ReportEditScreen.jsx'
 import ReportListScreen from '../features/reports/ReportListScreen.jsx'
 import SettingsScreen from '../features/settings/SettingsScreen.jsx'
+import { useOnlineStatus } from '../hooks/useOnlineStatus.js'
+import { useSyncQueue } from '../hooks/useSyncQueue.js'
 import AppLayout from './AppLayout.jsx'
 
 export default function App() {
+  // Here, above the routes, so the banner and the queue work on every screen.
+  const { online } = useOnlineStatus()
+  const sentCount = useSyncQueue(online)
+
   return (
-    <Routes>
-      {/* Screens that share the shell with the bottom navigation */}
-      <Route element={<AppLayout />}>
-        <Route index element={<MapScreen />} />
-        <Route path="reports" element={<ReportListScreen />} />
-        <Route path="reports/:id" element={<ReportDetailScreen />} />
-        <Route path="reports/:id/edit" element={<ReportEditScreen />} />
-        <Route path="settings" element={<SettingsScreen />} />
-      </Route>
+    <>
+      <OfflineBanner online={online} sentCount={sentCount} />
 
-      {/* The camera is full-screen, so it sits outside the shell */}
-      <Route path="capture" element={<CaptureScreen />} />
+      <Routes>
+        {/* Screens that share the shell with the bottom navigation */}
+        <Route element={<AppLayout />}>
+          <Route index element={<MapScreen />} />
+          <Route path="reports" element={<ReportListScreen />} />
+          <Route path="reports/:id" element={<ReportDetailScreen />} />
+          <Route path="reports/:id/edit" element={<ReportEditScreen />} />
+          <Route path="settings" element={<SettingsScreen />} />
+        </Route>
 
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+        {/* The camera is full-screen, so it sits outside the shell */}
+        <Route path="capture" element={<CaptureScreen />} />
+
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </>
   )
 }

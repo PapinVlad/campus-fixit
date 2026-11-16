@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useModalDialog } from '../hooks/useModalDialog.js'
 import controls from '../styles/controls.module.css'
 import styles from './ConfirmDialog.module.css'
 
@@ -12,14 +12,7 @@ export default function ConfirmDialog({
   onConfirm,
   onCancel,
 }) {
-  const dialogRef = useRef(null)
-
-  // <dialog> is opened and closed through methods, so sync it with the prop.
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (open && !dialog.open) dialog.showModal()
-    if (!open && dialog.open) dialog.close()
-  }, [open])
+  const dialogRef = useModalDialog(open)
 
   return (
     // onClose also fires when the user presses Esc.

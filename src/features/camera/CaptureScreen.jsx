@@ -44,7 +44,10 @@ export default function CaptureScreen() {
   }
 
   async function handleSubmit({ fields, newPhotos }) {
-    const id = await createReport({ ...fields, ...metadata }, newPhotos)
+    // Saved without a connection → the report waits in the offline queue.
+    const id = await createReport({ ...fields, ...metadata }, newPhotos, {
+      online: navigator.onLine,
+    })
     // replace: Back from the new report should not reopen the filled-in form.
     navigate(`/reports/${id}`, { replace: true })
   }

@@ -1,0 +1,116 @@
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { db } from '../db/db.js'
+import { createReport } from '../db/reportsRepository.js'
+import App from './App.jsx'
+
+// navigator.onLine is read-only, so the test replaces the property.
+function setOnLine(value) {
+  Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => value })
+}
+
+function goOffline() {
+  setOnLine(false)
+  act(() => window.dispatchEvent(new Event('offline')))
+}
+
+function goOnline() {
+  setOnLine(true)
+  act(() => window.dispatchEvent(new Event('online')))
+}
+
+function renderAt(path) {
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <App />
+    </MemoryRouter>,
+  )
+}
+
+beforeEach(async () => {
+  await db.delete()
+  await db.open()
+})
+
+afterEach(() => {
+  cleanup()
+  delete navigator.onLine // back to jsdom's own value (true)
+})
+
+describe('Offline queue', () => {
+  it('shows no banner while online', () => {
+    renderAt('/reports')
+
+    expect(screen.queryByText(/Offline/)).not.toBeInTheDocument()
+  })
+
+  it('shows the banner while offline and hides it when the connection returns', () => {
+    renderAt('/reports')
+
+    goOffline()
+    expect(screen.getByText(/Offline\. Reports are saved on this device/)).toBeInTheDocument()
+
+    goOnline()
+    expect(screen.queryByText(/Offline\./)).not.toBeInTheDocument()
+  })
+
+  it('shows the banner on the full-screen capture route too', () => {
+    setOnLine(false)
+    renderAt('/capture')
+
+    expect(screen.getByText(/Offline\./)).toBeInTheDocument()
+  })
+
+  it('saves a report made offline as "Waiting to send"', async () => {
+    const user = userEvent.setup()
+    setOnLine(false)
+    renderAt('/capture')
+
+    await user.selectOptions(screen.getByLabelText('Category'), 'lighting')
+    await user.type(screen.getByLabelText('Title'), 'Broken street light')
+    await user.click(screen.getByRole('button', { name: 'Save report' }))
+
+    expect(await screen.findByText('Waiting to send')).toBeInTheDocument()
+    expect((await db.reports.toArray())[0].syncStatus).toBe('pending')
+  })
+
+  it('saves a report made online as "Sent"', async () => {
+    const user = userEvent.setup()
+    renderAt('/capture')
+
+    await user.selectOptions(screen.getByLabelText('Category'), 'lighting')
+    await user.type(screen.getByLabelText('Title'), 'Broken street light')
+    await user.click(screen.getByRole('button', { name: 'Save report' }))
+
+    expect(await screen.findByText('Sent')).toBeInTheDocument()
+  })
+
+  it('flips the badge to "Sent" and says so when the connection returns', async () => {
+    setOnLine(false)
+    await createReport({ title: 'Broken street light', category: 'lighting' }, [], {
+      online: false,
+    })
+    await createReport({ title: 'Overflowing bin', category: 'litter' }, [], { online: false })
+    renderAt('/reports')
+    expect(await screen.findAllByText('Waiting to send')).toHaveLength(2)
+
+    goOnline()
+
+    expect(await screen.findByText('Back online. 2 reports sent.')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getAllByText('Sent')).toHaveLength(2))
+    expect(screen.queryByText('Waiting to send')).not.toBeInTheDocument()
+  })
+
+  it('sends reports left over from an earlier offline session when the app starts online', async () => {
+    await createReport({ title: 'Broken street light', category: 'lighting' }, [], {
+      online: false,
+    })
+
+    renderAt('/reports')
+
+    expect(await screen.findByText('Back online. 1 report sent.')).toBeInTheDocument()
+    expect(await screen.findByText('Sent')).toBeInTheDocument()
+  })
+})

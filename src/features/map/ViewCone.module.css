@@ -1,0 +1,7 @@
+/* Leaflet draws the cone as an SVG path; CSS wins over its inline colours. */
+.cone {
+  stroke: var(--color-brand);
+  stroke-width: 1.5;
+  fill: var(--color-accent);
+  fill-opacity: 0.4;
+}

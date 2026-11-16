@@ -14,6 +14,16 @@
   background: var(--color-bg);
 }
 
+/* --category-color comes from the data-category rules in global.css */
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--category-color, var(--color-category-other));
+}
+
 /* Class names match the status ids stored in the database */
 .new {
   color: var(--color-status-new-text);

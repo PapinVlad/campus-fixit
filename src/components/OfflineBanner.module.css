@@ -1,0 +1,36 @@
+/* Fixed to the top edge, above every screen and the camera layer.
+   The screens move down by --banner-height (set in global.css while the
+   banner is in the page), so the bar never covers a button. */
+.banner {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: calc(var(--banner-height) + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) var(--space-3) 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  animation: slide-down var(--duration-fast) ease-out;
+}
+
+.offline {
+  composes: banner;
+  color: var(--color-on-brand);
+  background: var(--color-brand);
+}
+
+.online {
+  composes: banner;
+  color: var(--color-status-resolved-text);
+  background: var(--color-status-resolved-bg);
+}
+
+@keyframes slide-down {
+  from {
+    transform: translateY(-100%);
+  }
+}

@@ -1,0 +1,47 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 1px var(--space-2);
+  border: 1px solid currentcolor;
+  border-radius: var(--radius-full);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--color-surface);
+}
+
+/* Class names match the syncStatus values stored in the database */
+.pending {
+  color: var(--color-status-progress-text);
+}
+
+.sent {
+  color: var(--color-status-resolved-text);
+}
+
+.local {
+  color: var(--color-text-muted);
+}
+
+/* Played once when the status changes on screen (pending → sent).
+   The global prefers-reduced-motion rule switches it off. */
+.changed {
+  animation: sync-pop 600ms ease-out;
+}
+
+@keyframes sync-pop {
+  0% {
+    transform: scale(1);
+    background: var(--color-status-resolved-bg);
+  }
+
+  40% {
+    transform: scale(1.2);
+    background: var(--color-status-resolved-bg);
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}

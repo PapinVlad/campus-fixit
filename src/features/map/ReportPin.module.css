@@ -1,0 +1,44 @@
+/* The 44 px square Leaflet positions on the map; the dot sits in its centre. */
+.hitArea {
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: none;
+}
+
+/* Fill = category (--category-color comes from data-category, global.css). */
+.pin {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 3px solid var(--color-brand);
+  border-radius: var(--radius-full);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--color-on-brand);
+  background: var(--category-color, var(--color-category-other));
+  /* A white ring keeps the outline visible on any map background. */
+  box-shadow:
+    0 0 0 2px var(--color-surface),
+    var(--shadow-raised);
+  transition: transform var(--duration-fast);
+}
+
+/* Outline = status. The shape differs too, not only the colour. */
+.pin[data-status='in_progress'] {
+  border-style: dashed;
+}
+
+.pin[data-status='resolved'] {
+  border-color: var(--color-status-resolved-text);
+}
+
+.pin[data-status='resolved']::after {
+  content: '✓';
+}
+
+.pin[data-selected='true'] {
+  transform: scale(1.3);
+}

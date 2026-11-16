@@ -28,6 +28,8 @@ function buildPhotoRecord(
 // Saves a report together with its photos. One transaction: if a photo
 // cannot be saved (e.g. storage is full), the report is not saved either.
 // Location and camera direction are null when they could not be recorded.
+// `online` decides the sync badge: a report saved without a connection waits
+// in the queue ('pending') until sendPendingReports() runs.
 export async function createReport(
   {
     title,
@@ -40,6 +42,7 @@ export async function createReport(
     tilt = null,
   },
   photos = [],
+  { online = true } = {},
 ) {
   const now = Date.now()
 
@@ -49,14 +52,14 @@ export async function createReport(
       description,
       category,
       status: 'new',
-      syncStatus: 'local',
+      syncStatus: online ? 'sent' : 'pending',
       createdAt: now,
       updatedAt: now,
       resolvedAt: null,
       lat,
       lng,
       accuracy,
-      // 'manual' (a point picked on the map) comes with the map screen.
+      // 'manual' (a point picked on the map) is not built yet.
       locationSource: lat !== null && lng !== null ? 'gps' : null,
       heading,
       tilt,
@@ -97,6 +100,32 @@ export async function setStatus(id, status) {
     resolvedAt: status === 'resolved' ? now : null,
     updatedAt: now,
   })
+}
+
+// "Mark resolved": the "after" photo (optional) and the new status are saved
+// in one transaction, so a report is never resolved with a half-saved photo.
+export async function resolveReport(id, afterPhoto = null) {
+  const now = Date.now()
+
+  return db.transaction('rw', db.reports, db.photos, async () => {
+    const updated = await db.reports.update(id, {
+      status: 'resolved',
+      resolvedAt: now,
+      updatedAt: now,
+    })
+    if (updated === 0) throw new Error(`Report ${id} not found`)
+
+    if (afterPhoto) {
+      await db.photos.add(buildPhotoRecord(id, { ...afterPhoto, kind: 'after' }))
+    }
+  })
+}
+
+// The offline queue. There is no server yet, so "sending" is simulated:
+// every report that was waiting is marked as sent. Returns how many changed.
+// A real upload would go here, one report at a time.
+export async function sendPendingReports() {
+  return db.reports.where('syncStatus').equals('pending').modify({ syncStatus: 'sent' })
 }
 
 // Cascade delete: the report and its photos go in one transaction,

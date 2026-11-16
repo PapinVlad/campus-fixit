@@ -1,0 +1,129 @@
+.figure {
+  margin: 0;
+}
+
+.frame {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--color-border);
+}
+
+/* The range input is invisible, so the frame shows its focus ring. */
+.frame:has(.range:focus-visible) {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* Both photos fill the same frame, one exactly over the other. */
+.image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* The top photo is visible only to the left of the divider:
+   inset(top right bottom left) cuts away everything right of --position. */
+.before {
+  clip-path: inset(0 calc(100% - var(--position)) 0 0);
+}
+
+.divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--position);
+  width: 4px;
+  margin-left: -2px;
+  background: var(--color-surface);
+  box-shadow: 0 0 4px rgb(0 0 0 / 0.6);
+}
+
+.handle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 40px;
+  height: 40px;
+  border: 3px solid var(--color-brand);
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-raised);
+  transform: translate(-50%, -50%);
+}
+
+/* Two small arrows inside the handle */
+.handle::before,
+.handle::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  border: 6px solid transparent;
+  transform: translateY(-50%);
+}
+
+.handle::before {
+  left: 2px;
+  border-right-color: var(--color-brand);
+}
+
+.handle::after {
+  right: 2px;
+  border-left-color: var(--color-brand);
+}
+
+.tag {
+  position: absolute;
+  top: var(--space-2);
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-full);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--color-hud-text);
+  background: var(--color-hud-scrim);
+}
+
+.tagBefore {
+  left: var(--space-2);
+}
+
+.tagAfter {
+  right: var(--space-2);
+}
+
+/* The real control: covers the frame, invisible, still receives touches
+   and key presses. The thumb is made very narrow so the divider stays
+   under the finger right up to both edges. */
+.range {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  appearance: none;
+  cursor: ew-resize;
+  /* A sideways drag moves the divider; an up/down drag still scrolls the page. */
+  touch-action: pan-y;
+}
+
+.range::-webkit-slider-thumb {
+  appearance: none;
+  width: 2px;
+  height: 100%;
+}
+
+.range::-moz-range-thumb {
+  width: 2px;
+  height: 100%;
+  border: 0;
+}
+
+.caption {
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}

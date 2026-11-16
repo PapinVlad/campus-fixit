@@ -25,6 +25,22 @@
   --color-status-resolved-bg: #dcfce7;
   --color-status-resolved-text: #14532d;
 
+  /* One colour per category: map pins and the dot in category chips.
+     Never the only cue: a label is always next to it or one tap away. */
+  --color-category-lighting: #d97706;
+  --color-category-furniture: #8b5a2b;
+  --color-category-paths: #dc2626;
+  --color-category-litter: #15803d;
+  --color-category-graffiti: #9333ea;
+  --color-category-signage: #2563eb;
+  --color-category-accessibility: #0e7490;
+  --color-category-bike-parking: #db2777;
+  --color-category-other: #6b7280;
+
+  /* Map */
+  --color-map-user: #1d4ed8;
+  --color-map-scrim: rgb(255 255 255 / 0.92);
+
   /* Camera: white text on a dark scrim stays readable over any picture */
   --color-camera-bg: #000000;
   --color-hud-text: #ffffff;
@@ -56,6 +72,8 @@
   --touch-target: 48px;
   --nav-height: 64px;
   --content-max-width: 640px;
+  /* Height of the offline banner: 0 until the banner is shown (global.css) */
+  --banner-height: 0px;
 
   /* Motion */
   --duration-fast: 150ms;

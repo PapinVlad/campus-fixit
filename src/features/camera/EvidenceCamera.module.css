@@ -2,6 +2,7 @@
 .layer {
   position: fixed;
   inset: 0;
+  top: var(--banner-height); /* below the offline banner, when it is shown */
   z-index: 100;
   display: flex;
   flex-direction: column;
@@ -43,6 +44,7 @@
 .cameraLayer {
   position: fixed;
   inset: 0;
+  top: var(--banner-height);
   z-index: 100;
   display: flex;
   flex-direction: column;

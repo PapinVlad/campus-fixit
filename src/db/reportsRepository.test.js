@@ -11,7 +11,9 @@ import {
   deleteReport,
   getPhotosForReport,
   getReport,
+  resolveReport,
   saveReportEdit,
+  sendPendingReports,
   setStatus,
   updateReport,
 } from './reportsRepository.js'
@@ -49,7 +51,7 @@ describe('createReport', () => {
       description: 'Car park B, near the entrance',
       category: 'lighting',
       status: 'new',
-      syncStatus: 'local',
+      syncStatus: 'sent',
       resolvedAt: null,
       lat: null,
       lng: null,
@@ -287,5 +289,80 @@ describe('photos', () => {
     await deletePhoto(first.id)
 
     expect(await getPhotosForReport(id)).toHaveLength(1)
+  })
+})
+
+describe('offline queue', () => {
+  it("marks a report saved without a connection as 'pending'", async () => {
+    const id = await createReport(brokenLight, [], { online: false })
+
+    expect((await getReport(id)).syncStatus).toBe('pending')
+  })
+
+  it("marks a report saved with a connection as 'sent'", async () => {
+    const id = await createReport(brokenLight, [], { online: true })
+
+    expect((await getReport(id)).syncStatus).toBe('sent')
+  })
+
+  it('sends every pending report and says how many', async () => {
+    const first = await createReport(brokenLight, [], { online: false })
+    const second = await createReport(brokenLight, [], { online: false })
+    await createReport(brokenLight)
+
+    expect(await sendPendingReports()).toBe(2)
+
+    expect((await getReport(first)).syncStatus).toBe('sent')
+    expect((await getReport(second)).syncStatus).toBe('sent')
+  })
+
+  it('does nothing when the queue is empty, and leaves old local reports alone', async () => {
+    const id = await createReport(brokenLight)
+    await db.reports.update(id, { syncStatus: 'local' })
+
+    expect(await sendPendingReports()).toBe(0)
+
+    expect((await getReport(id)).syncStatus).toBe('local')
+  })
+})
+
+describe('resolveReport', () => {
+  it('sets the status and stores the photo as "after"', async () => {
+    const id = await createReport(brokenLight, [fakePhoto()])
+
+    await resolveReport(id, { ...fakePhoto(), ...evidence, source: 'camera' })
+
+    const report = await getReport(id)
+    expect(report.status).toBe('resolved')
+    expect(report.resolvedAt).toBeTypeOf('number')
+    const photos = await getPhotosForReport(id)
+    expect(photos.map((photo) => photo.kind)).toEqual(['before', 'after'])
+    expect(photos[1]).toMatchObject({ source: 'camera', heading: 47 })
+  })
+
+  it('resolves without a photo', async () => {
+    const id = await createReport(brokenLight, [fakePhoto()])
+
+    await resolveReport(id)
+
+    expect((await getReport(id)).status).toBe('resolved')
+    expect(await getPhotosForReport(id)).toHaveLength(1)
+  })
+
+  it('leaves the status unchanged when the photo cannot be stored', async () => {
+    const id = await createReport(brokenLight)
+    // A function cannot be cloned into IndexedDB, so adding this photo fails.
+    const badPhoto = { blob: () => {}, thumb: null }
+
+    await expect(resolveReport(id, badPhoto)).rejects.toThrow()
+
+    expect((await getReport(id)).status).toBe('new')
+    expect(await db.photos.count()).toBe(0)
+  })
+
+  it('fails for a report that does not exist and saves no photo', async () => {
+    await expect(resolveReport(999, fakePhoto())).rejects.toThrow('Report 999 not found')
+
+    expect(await db.photos.count()).toBe(0)
   })
 })

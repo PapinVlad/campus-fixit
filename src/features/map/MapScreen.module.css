@@ -1,0 +1,88 @@
+/* The map fills the screen between the offline banner and the bottom nav,
+   ignoring the padded column the other screens sit in. */
+.screen {
+  position: fixed;
+  /* The raised capture button makes the bottom bar --space-4 taller than
+     --nav-height; without it the bar would cover the map attribution. */
+  inset: var(--banner-height) 0
+    calc(var(--nav-height) + var(--space-4) + env(safe-area-inset-bottom)) 0;
+  /* Keeps Leaflet's own z-indexes (up to 1000) inside this box,
+     so they cannot cover the bottom navigation. */
+  isolation: isolate;
+}
+
+/* Leaflet needs a container with a real height. */
+.map {
+  width: 100%;
+  height: 100%;
+  background: var(--color-border);
+}
+
+/* Layers over the map. They let touches through to the map
+   except on their own buttons. */
+.top,
+.bottom {
+  position: absolute;
+  inset-inline: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  pointer-events: none;
+}
+
+.top > *,
+.bottom > * {
+  pointer-events: auto;
+}
+
+.top {
+  top: 0;
+  padding-top: calc(var(--space-2) + env(safe-area-inset-top));
+}
+
+.bottom {
+  bottom: 0;
+  /* above the attribution line and the raised capture button */
+  padding: 0 var(--space-3) var(--space-8);
+}
+
+.notes {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding-inline: var(--space-3);
+  pointer-events: none;
+}
+
+.note {
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  background: var(--color-map-scrim);
+  box-shadow: 0 1px 4px rgb(20 33 61 / 0.2);
+}
+
+.locate {
+  align-self: flex-end;
+  display: grid;
+  place-items: center;
+  width: var(--touch-target);
+  height: var(--touch-target);
+  padding: 0;
+  border: 1px solid var(--color-text-muted);
+  border-radius: var(--radius-full);
+  color: var(--color-brand);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-raised);
+  cursor: pointer;
+}
+
+/* "You are here": an SVG circle drawn by Leaflet, coloured from here. */
+.userDot {
+  stroke: var(--color-surface);
+  stroke-width: 3;
+  fill: var(--color-map-user);
+  fill-opacity: 1;
+}

@@ -1,0 +1,36 @@
+import L from 'leaflet'
+import { useMemo } from 'react'
+import { Marker } from 'react-leaflet'
+import { getCategoryLabel, getStatusLabel } from '../reports/categories.js'
+import styles from './ReportPin.module.css'
+
+const HIT_SIZE = 44 // px: the tappable square around the visible dot
+
+// One report on the map. The pin is a piece of HTML (Leaflet "divIcon")
+// instead of the default marker image, so CSS can colour it:
+// fill = category, outline = status (solid / dashed / green with a tick).
+export default function ReportPin({ report, selected, onSelect }) {
+  // A new icon object makes Leaflet rebuild the marker's HTML, so it is only
+  // created again when something visible has changed.
+  const icon = useMemo(
+    () =>
+      L.divIcon({
+        className: styles.hitArea,
+        html: `<span class="${styles.pin}" data-category="${report.category}" data-status="${report.status}" data-selected="${selected}"></span>`,
+        iconSize: [HIT_SIZE, HIT_SIZE],
+        iconAnchor: [HIT_SIZE / 2, HIT_SIZE / 2],
+      }),
+    [report.category, report.status, selected],
+  )
+
+  return (
+    <Marker
+      position={[report.lat, report.lng]}
+      icon={icon}
+      // Leaflet makes the marker a focusable button; the title is its name.
+      title={`${report.title} (${getCategoryLabel(report.category)}, ${getStatusLabel(report.status)})`}
+      zIndexOffset={selected ? 1000 : 0}
+      eventHandlers={{ click: () => onSelect(report.id) }}
+    />
+  )
+}

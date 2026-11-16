@@ -1,0 +1,18 @@
+.fileLabel {
+  text-align: center;
+}
+
+/* The real input is visually hidden, so its label shows the focus ring */
+.fileInput:focus-visible + .fileLabel {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.cancel {
+  min-height: var(--touch-target);
+  border: 0;
+  font-weight: 600;
+  text-decoration: underline;
+  background: none;
+  cursor: pointer;
+}

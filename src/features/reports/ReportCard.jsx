@@ -5,6 +5,7 @@ import { formatRelativeTime } from '../../lib/formatTime.js'
 import CategoryChip from './CategoryChip.jsx'
 import styles from './ReportCard.module.css'
 import StatusBadge from './StatusBadge.jsx'
+import SyncBadge from './SyncBadge.jsx'
 
 // One row in the report list. The whole card is a link to the detail screen.
 export default function ReportCard({ report }) {
@@ -23,6 +24,7 @@ export default function ReportCard({ report }) {
         <div className={styles.badges}>
           <CategoryChip category={report.category} />
           <StatusBadge status={report.status} />
+          <SyncBadge syncStatus={report.syncStatus} />
         </div>
         <time className={styles.time} dateTime={new Date(report.createdAt).toISOString()}>
           {formatRelativeTime(report.createdAt)}

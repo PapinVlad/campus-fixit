@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useModalDialog } from '../../hooks/useModalDialog.js'
 import controls from '../../styles/controls.module.css'
 import styles from './PermissionGuide.module.css'
 
@@ -51,14 +51,7 @@ function ChromeSettingsPicture({ permissionLabel }) {
 // already has the right steps for a browser tab or the installed app.
 // Uses the native <dialog>, like ConfirmDialog.
 export default function PermissionGuide({ open, guide, onClose }) {
-  const dialogRef = useRef(null)
-
-  // <dialog> is opened and closed through methods, so sync it with the prop.
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (open && !dialog.open) dialog.showModal()
-    if (!open && dialog.open) dialog.close()
-  }, [open])
+  const dialogRef = useModalDialog(open)
 
   return (
     // onClose also fires when the user presses Esc.

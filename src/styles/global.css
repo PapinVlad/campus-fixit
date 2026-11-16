@@ -29,6 +29,50 @@ a {
   color: inherit;
 }
 
+/* While the offline banner is in the page, every screen leaves room for it.
+   :has() lets CSS react to the banner without any JavaScript. */
+:root:has([data-network-banner]) {
+  --banner-height: 2rem;
+}
+
+/* Any element marked with data-category="…" (the id stored in the database)
+   gets that category's colour as --category-color. */
+[data-category='lighting'] {
+  --category-color: var(--color-category-lighting);
+}
+
+[data-category='furniture'] {
+  --category-color: var(--color-category-furniture);
+}
+
+[data-category='paths'] {
+  --category-color: var(--color-category-paths);
+}
+
+[data-category='litter'] {
+  --category-color: var(--color-category-litter);
+}
+
+[data-category='graffiti'] {
+  --category-color: var(--color-category-graffiti);
+}
+
+[data-category='signage'] {
+  --category-color: var(--color-category-signage);
+}
+
+[data-category='accessibility'] {
+  --category-color: var(--color-category-accessibility);
+}
+
+[data-category='bike_parking'] {
+  --category-color: var(--color-category-bike-parking);
+}
+
+[data-category='other'] {
+  --category-color: var(--color-category-other);
+}
+
 /* Form controls do not inherit the font by default */
 button,
 input,

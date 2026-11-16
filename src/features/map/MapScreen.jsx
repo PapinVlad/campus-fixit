@@ -1,10 +1,175 @@
-import ScreenPlaceholder from '../../components/ScreenPlaceholder.jsx'
+import 'leaflet/dist/leaflet.css'
+import { LocateFixed } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { CircleMarker, MapContainer, TileLayer, useMapEvents } from 'react-leaflet'
+import { useGeolocation } from '../../hooks/useGeolocation.js'
+import { useReports } from '../../hooks/useReports.js'
+import MapFilters from './MapFilters.jsx'
+import styles from './MapScreen.module.css'
+import ReportPin from './ReportPin.jsx'
+import ReportPreviewSheet from './ReportPreviewSheet.jsx'
+import ViewCone from './ViewCone.jsx'
+
+// UWS Paisley campus: where the map opens when the user's position is unknown.
+const PAISLEY_CAMPUS = [55.8438, -4.4299]
+const DEFAULT_ZOOM = 17
+
+const LOCATION_NOTES = {
+  prompt: 'Finding your location…',
+  denied: 'Location is blocked, so the map shows the Paisley campus.',
+  unavailable: 'Your location is not available, so the map shows the Paisley campus.',
+  timeout: 'Finding your location took too long. Try again.',
+}
+
+// Leaflet events are only reachable from a component inside <MapContainer>.
+// click: a tap on the empty map; dragstart: the user starts moving the map.
+function MapEvents({ onClick, onDragStart }) {
+  useMapEvents({ click: onClick, dragstart: onDragStart })
+  return null
+}
 
 export default function MapScreen() {
+  const [category, setCategory] = useState('')
+  const [status, setStatus] = useState('')
+  const [selectedId, setSelectedId] = useState(null)
+  // The Leaflet map object, handed over by <MapContainer ref>.
+  const [map, setMap] = useState(null)
+  // Should the map jump to the user's position when it is known?
+  // Yes at the start and after "Locate me"; no once the user has moved the
+  // map, so a late GPS fix does not pull it away from what they are looking at.
+  const [followUser, setFollowUser] = useState(true)
+
+  const { reports, loading } = useReports({ category, status })
+  const geolocation = useGeolocation()
+  const { coords, permission, request } = geolocation
+
+  // Ask for the position on load only when it is already allowed, so no
+  // permission prompt appears out of nowhere. Otherwise "Locate me" asks.
+  useEffect(() => {
+    if (permission === 'granted') request()
+  }, [permission, request])
+
+  // MapContainer's `center` prop is only read once, so the map is moved
+  // through the Leaflet object when the position arrives.
+  const userLat = coords?.lat ?? null
+  const userLng = coords?.lng ?? null
+  useEffect(() => {
+    if (map && followUser && userLat !== null) map.setView([userLat, userLng])
+  }, [map, followUser, userLat, userLng])
+
+  function handleLocate() {
+    setFollowUser(true)
+    request()
+  }
+
+  // A filter may hide the selected report, so the preview is closed too.
+  function handleCategoryChange(newCategory) {
+    setCategory(newCategory)
+    setSelectedId(null)
+  }
+
+  function handleStatusChange(newStatus) {
+    setStatus(newStatus)
+    setSelectedId(null)
+  }
+
+  const locatedReports = reports.filter((report) => report.lat !== null && report.lng !== null)
+  const hiddenCount = reports.length - locatedReports.length
+  // null when nothing is selected (or the selected report was deleted meanwhile).
+  const selectedReport = locatedReports.find((report) => report.id === selectedId) ?? null
+  const locationNote = LOCATION_NOTES[geolocation.status]
+
   return (
-    <ScreenPlaceholder
-      title="Campus map"
-      note="Report pins and camera view cones will appear here (session S3)."
-    />
+    <section className={styles.screen}>
+      <h1 className="visually-hidden">Campus map</h1>
+
+      <MapContainer
+        ref={setMap}
+        center={PAISLEY_CAMPUS}
+        zoom={DEFAULT_ZOOM}
+        className={styles.map}
+        zoomControl={false}
+      >
+        <TileLayer
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          maxZoom={19}
+        />
+        <MapEvents
+          onClick={() => setSelectedId(null)}
+          onDragStart={() => setFollowUser(false)}
+        />
+
+        {/* Cones first, so the pins are drawn on top of them. */}
+        {locatedReports.map(
+          (report) =>
+            report.heading !== null && (
+              <ViewCone
+                key={report.id}
+                lat={report.lat}
+                lng={report.lng}
+                heading={report.heading}
+              />
+            ),
+        )}
+
+        {locatedReports.map((report) => (
+          <ReportPin
+            key={report.id}
+            report={report}
+            selected={report.id === selectedId}
+            onSelect={setSelectedId}
+          />
+        ))}
+
+        {coords && (
+          <CircleMarker
+            center={[coords.lat, coords.lng]}
+            radius={8}
+            pathOptions={{ className: styles.userDot, interactive: false }}
+          />
+        )}
+      </MapContainer>
+
+      <div className={styles.top}>
+        <MapFilters
+          category={category}
+          status={status}
+          onCategoryChange={handleCategoryChange}
+          onStatusChange={handleStatusChange}
+        />
+
+        <div className={styles.notes} role="status">
+          {locationNote && <p className={styles.note}>{locationNote}</p>}
+          {!loading && reports.length === 0 && (
+            <p className={styles.note}>
+              {category || status ? 'No reports match these filters.' : 'No reports yet.'}
+            </p>
+          )}
+          {hiddenCount > 0 && (
+            <p className={styles.note}>
+              {hiddenCount === 1
+                ? '1 report has no location and is not on the map.'
+                : `${hiddenCount} reports have no location and are not on the map.`}
+            </p>
+          )}
+        </div>
+      </div>
+
+      <div className={styles.bottom}>
+        <button
+          type="button"
+          className={styles.locate}
+          aria-label="Locate me"
+          onClick={handleLocate}
+        >
+          <LocateFixed aria-hidden="true" size={22} />
+        </button>
+
+        {selectedReport && (
+          <ReportPreviewSheet report={selectedReport} onClose={() => setSelectedId(null)} />
+        )}
+      </div>
+    </section>
   )
 }

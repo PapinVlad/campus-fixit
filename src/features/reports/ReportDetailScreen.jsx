@@ -3,25 +3,29 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import BlobImage from '../../components/BlobImage.jsx'
 import ConfirmDialog from '../../components/ConfirmDialog.jsx'
-import { addPhoto, deleteReport, setStatus } from '../../db/reportsRepository.js'
+import { addPhoto, deleteReport, resolveReport, setStatus } from '../../db/reportsRepository.js'
 import { isCameraSupported } from '../../hooks/useCamera.js'
 import { useReport } from '../../hooks/useReport.js'
 import { formatHeading, formatTilt } from '../../lib/compass.js'
 import { formatDateTime } from '../../lib/formatTime.js'
 import controls from '../../styles/controls.module.css'
 import EvidenceCamera from '../camera/EvidenceCamera.jsx'
+import BeforeAfterSlider from './BeforeAfterSlider.jsx'
 import CategoryChip from './CategoryChip.jsx'
 import styles from './ReportDetailScreen.module.css'
 import ReportNotFound from './ReportNotFound.jsx'
+import ResolveDialog from './ResolveDialog.jsx'
+import SendReport from './SendReport.jsx'
 import StatusBadge from './StatusBadge.jsx'
 import StatusStepper from './StatusStepper.jsx'
+import SyncBadge from './SyncBadge.jsx'
 
 const NOT_RECORDED = 'Not recorded'
 
-// "NE 47° · 12° down · ±8 m" for a camera photo.
+// "Before · NE 47° · 12° down · ±8 m" for a camera photo.
 // `!= null` also covers photos saved before these fields existed (undefined).
 function describePhoto(photo) {
-  const parts = []
+  const parts = [photo.kind === 'after' ? 'After' : 'Before']
   if (photo.heading != null) parts.push(formatHeading(photo.heading))
   if (photo.tilt != null) parts.push(formatTilt(photo.tilt))
   if (photo.heading == null && photo.tilt == null) {
@@ -41,10 +45,36 @@ export default function ReportDetailScreen() {
   const navigate = useNavigate()
   const { report, photos, loading } = useReport(id)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
-  const [cameraOpen, setCameraOpen] = useState(false)
+  // Why the evidence camera is open: 'add' (one more photo), 'resolve'
+  // (the "after" photo of "Mark resolved"), or null when it is closed.
+  const [cameraFor, setCameraFor] = useState(null)
+  const [resolving, setResolving] = useState(false)
+  const [saveFailed, setSaveFailed] = useState(false)
 
   if (loading) return null
   if (!report) return <ReportNotFound />
+
+  // Photos saved before `kind` existed count as "before".
+  const beforePhoto = photos.find((photo) => photo.kind !== 'after') ?? null
+  const afterPhoto = photos.findLast((photo) => photo.kind === 'after') ?? null
+
+  // "Resolved" first asks for the "after" photo; the other steps save at once.
+  function handleStatusChange(status) {
+    setSaveFailed(false)
+    if (status === 'resolved') {
+      setResolving(true)
+    } else {
+      setStatus(report.id, status)
+    }
+  }
+
+  // Ends "Mark resolved", with the "after" photo or without one (null).
+  // Throws if saving fails, so the dialog can say so.
+  async function handleResolve(photo = null) {
+    setSaveFailed(false)
+    await resolveReport(report.id, photo)
+    setResolving(false)
+  }
 
   async function handleDelete() {
     await deleteReport(report.id)
@@ -54,8 +84,33 @@ export default function ReportDetailScreen() {
 
   // The photo arrives with its own location and direction and is saved at once.
   async function handleCameraPhoto(photo) {
-    await addPhoto(report.id, photo)
-    setCameraOpen(false)
+    setSaveFailed(false)
+    try {
+      if (cameraFor === 'resolve') {
+        await resolveReport(report.id, photo)
+      } else {
+        // A photo added to a resolved report shows the result, so it is an "after".
+        await addPhoto(report.id, {
+          ...photo,
+          kind: report.status === 'resolved' ? 'after' : 'before',
+        })
+      }
+    } catch {
+      // Most likely the device is out of storage.
+      setSaveFailed(true)
+    }
+    setCameraFor(null)
+  }
+
+  // "Upload a photo instead" inside the camera.
+  function handleUseFilePicker() {
+    if (cameraFor === 'resolve') {
+      // Back to the sheet, which has the upload button.
+      setCameraFor(null)
+      setResolving(true)
+    } else {
+      navigate(editPath)
+    }
   }
 
   const editPath = `/reports/${report.id}/edit`
@@ -68,13 +123,17 @@ export default function ReportDetailScreen() {
         All reports
       </Link>
 
+      {beforePhoto && afterPhoto && (
+        <BeforeAfterSlider before={beforePhoto.blob} after={afterPhoto.blob} />
+      )}
+
       {photos.length > 0 ? (
         <ul className={styles.photos}>
           {photos.map((photo, index) => (
             <li key={photo.id} className={styles.photo}>
               <BlobImage
                 blob={photo.blob}
-                alt={`Photo ${index + 1} of ${photos.length}`}
+                alt={`${photo.kind === 'after' ? 'After' : 'Before'} photo, ${index + 1} of ${photos.length}`}
                 className={styles.image}
               />
               <p className={styles.caption}>{describePhoto(photo)}</p>
@@ -87,7 +146,7 @@ export default function ReportDetailScreen() {
 
       {/* Without a live camera the edit form has the file picker. */}
       {isCameraSupported() ? (
-        <button type="button" className={controls.button} onClick={() => setCameraOpen(true)}>
+        <button type="button" className={controls.button} onClick={() => setCameraFor('add')}>
           <Camera aria-hidden="true" size={18} />
           Take photo
         </button>
@@ -98,12 +157,18 @@ export default function ReportDetailScreen() {
         </Link>
       )}
 
-      {cameraOpen && (
+      {cameraFor && (
         <EvidenceCamera
           onPhoto={handleCameraPhoto}
-          onUseFilePicker={() => navigate(editPath)}
-          onClose={() => setCameraOpen(false)}
+          onUseFilePicker={handleUseFilePicker}
+          onClose={() => setCameraFor(null)}
         />
+      )}
+
+      {saveFailed && (
+        <p className={controls.error} role="alert">
+          That could not be saved. The device may be out of storage.
+        </p>
       )}
 
       <header className={styles.header}>
@@ -111,6 +176,7 @@ export default function ReportDetailScreen() {
         <div className={styles.badges}>
           <CategoryChip category={report.category} />
           <StatusBadge status={report.status} />
+          <SyncBadge syncStatus={report.syncStatus} />
         </div>
       </header>
 
@@ -118,8 +184,26 @@ export default function ReportDetailScreen() {
 
       <section className={styles.section}>
         <h2 className={styles.subheading}>Status</h2>
-        <StatusStepper status={report.status} onChange={(status) => setStatus(report.id, status)} />
+        <StatusStepper status={report.status} onChange={handleStatusChange} />
       </section>
+
+      <ResolveDialog
+        open={resolving}
+        onTakePhoto={() => {
+          setResolving(false)
+          setCameraFor('resolve')
+        }}
+        onPhoto={handleResolve}
+        onSkip={() =>
+          handleResolve().catch(() => {
+            setResolving(false)
+            setSaveFailed(true)
+          })
+        }
+        onCancel={() => setResolving(false)}
+      />
+
+      <SendReport report={report} photos={photos} />
 
       <section className={styles.section}>
         <h2 className={styles.subheading}>Details</h2>

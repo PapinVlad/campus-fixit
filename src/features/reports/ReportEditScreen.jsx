@@ -16,7 +16,13 @@ export default function ReportEditScreen() {
   const detailPath = `/reports/${report.id}`
 
   async function handleSubmit({ fields, newPhotos, removedPhotoIds }) {
-    await saveReportEdit(report.id, fields, { newPhotos, removedPhotoIds })
+    // As on the detail screen: a photo added to a resolved report shows the
+    // result, so it is stored as an "after" photo.
+    const kind = report.status === 'resolved' ? 'after' : 'before'
+    await saveReportEdit(report.id, fields, {
+      newPhotos: newPhotos.map((photo) => ({ ...photo, kind })),
+      removedPhotoIds,
+    })
     navigate(detailPath)
   }
 
