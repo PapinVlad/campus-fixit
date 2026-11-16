@@ -1,0 +1,37 @@
+.screen {
+  position: relative;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-6);
+  text-align: center;
+  color: var(--color-on-brand);
+  background: var(--color-brand);
+}
+
+.close {
+  position: absolute;
+  top: calc(var(--space-3) + env(safe-area-inset-top));
+  left: var(--space-3);
+  display: grid;
+  place-items: center;
+  width: var(--touch-target);
+  height: var(--touch-target);
+  border-radius: var(--radius-full);
+  background: rgb(255 255 255 / 0.15);
+}
+
+.close:focus-visible {
+  outline-color: var(--color-accent);
+}
+
+.title {
+  font-size: var(--text-xl);
+}
+
+.note {
+  max-width: 32ch;
+}

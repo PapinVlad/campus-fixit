@@ -1,0 +1,80 @@
+
+# ==========================================
+# CLAUDE CODE - LOCAL DEVELOPMENT ONLY
+# ==========================================
+
+.claude/
+CLAUDE.md
+PLAYBOOK.md
+docs/
+
+# ==========================================
+# DEPENDENCIES
+# ==========================================
+
+node_modules/
+
+# ==========================================
+# BUILD OUTPUT
+# ==========================================
+
+dist/
+dev-dist/
+build/
+coverage/
+.vite/
+*.tsbuildinfo
+
+# ==========================================
+# ENVIRONMENT VARIABLES & SECRETS
+# ==========================================
+
+.env
+.env.*
+!.env.example
+
+*.pem
+*.key
+*.p12
+*.pfx
+
+# ==========================================
+# VERCEL
+# ==========================================
+
+.vercel/
+
+# ==========================================
+# LOGS & TEMPORARY FILES
+# ==========================================
+
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.tmp
+*.temp
+*.local
+
+# ==========================================
+# EDITORS & IDE
+# ==========================================
+
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# ==========================================
+# OPERATING SYSTEM
+# ==========================================
+
+.DS_Store
+Thumbs.db
+Desktop.ini
