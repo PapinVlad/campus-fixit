@@ -1,0 +1,15 @@
+.screen {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.heading {
+  font-size: var(--text-xl);
+  line-height: 1.2;
+}
+
+.note {
+  color: var(--color-text-muted);
+}

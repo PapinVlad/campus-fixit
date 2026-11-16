@@ -1,0 +1,166 @@
+// @vitest-environment node
+// The data layer has no DOM. Node's own Blob survives the copy into
+// fake-indexeddb; the jsdom Blob does not (it comes back as an empty object).
+import 'fake-indexeddb/auto'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { db } from './db.js'
+import {
+  addPhoto,
+  createReport,
+  deletePhoto,
+  deleteReport,
+  getPhotosForReport,
+  getReport,
+  setStatus,
+  updateReport,
+} from './reportsRepository.js'
+
+function fakePhoto() {
+  return {
+    blob: new Blob(['full-size'], { type: 'image/jpeg' }),
+    thumb: new Blob(['thumb'], { type: 'image/jpeg' }),
+  }
+}
+
+const brokenLight = {
+  title: 'Broken street light',
+  description: 'Car park B, near the entrance',
+  category: 'lighting',
+}
+
+// Every test starts with an empty database.
+beforeEach(async () => {
+  await db.delete()
+  await db.open()
+})
+
+describe('createReport', () => {
+  it('saves the report with default status and timestamps', async () => {
+    const id = await createReport(brokenLight)
+
+    const report = await getReport(id)
+    expect(report).toMatchObject({
+      id,
+      title: 'Broken street light',
+      description: 'Car park B, near the entrance',
+      category: 'lighting',
+      status: 'new',
+      syncStatus: 'local',
+      resolvedAt: null,
+      lat: null,
+      lng: null,
+      heading: null,
+      tilt: null,
+    })
+    expect(report.createdAt).toBeTypeOf('number')
+    expect(report.updatedAt).toBe(report.createdAt)
+  })
+
+  it('saves the photos that were picked with the report', async () => {
+    const id = await createReport(brokenLight, [fakePhoto(), fakePhoto()])
+
+    const photos = await getPhotosForReport(id)
+    expect(photos).toHaveLength(2)
+    expect(photos[0]).toMatchObject({ reportId: id, kind: 'before' })
+    // Stored as binary Blobs, not as base64 strings.
+    expect(photos[0].blob).toBeInstanceOf(Blob)
+    expect(photos[0].blob.type).toBe('image/jpeg')
+    expect(photos[0].thumb).toBeInstanceOf(Blob)
+  })
+
+  it('saves nothing when a photo cannot be stored', async () => {
+    // A function cannot be cloned into IndexedDB, so adding this photo fails.
+    const badPhoto = { blob: () => {}, thumb: null }
+
+    await expect(createReport(brokenLight, [badPhoto])).rejects.toThrow()
+
+    expect(await db.reports.count()).toBe(0)
+    expect(await db.photos.count()).toBe(0)
+  })
+})
+
+describe('getReport', () => {
+  it('returns undefined for an id that does not exist', async () => {
+    expect(await getReport(999)).toBeUndefined()
+  })
+})
+
+describe('updateReport', () => {
+  it('changes only the given fields and refreshes updatedAt', async () => {
+    const id = await createReport(brokenLight)
+    await db.reports.update(id, { updatedAt: 1 })
+
+    await updateReport(id, { title: 'Street light flickering', category: 'other' })
+
+    const report = await getReport(id)
+    expect(report.title).toBe('Street light flickering')
+    expect(report.category).toBe('other')
+    expect(report.description).toBe('Car park B, near the entrance')
+    expect(report.updatedAt).toBeGreaterThan(1)
+  })
+})
+
+describe('setStatus', () => {
+  it('records when a report was resolved', async () => {
+    const id = await createReport(brokenLight)
+
+    await setStatus(id, 'in_progress')
+    expect(await getReport(id)).toMatchObject({ status: 'in_progress', resolvedAt: null })
+
+    await setStatus(id, 'resolved')
+    const resolved = await getReport(id)
+    expect(resolved.status).toBe('resolved')
+    expect(resolved.resolvedAt).toBeTypeOf('number')
+  })
+
+  it('clears resolvedAt when a resolved report is reopened', async () => {
+    const id = await createReport(brokenLight)
+    await setStatus(id, 'resolved')
+
+    await setStatus(id, 'new')
+
+    expect(await getReport(id)).toMatchObject({ status: 'new', resolvedAt: null })
+  })
+})
+
+describe('deleteReport', () => {
+  it('removes the report', async () => {
+    const id = await createReport(brokenLight)
+
+    await deleteReport(id)
+
+    expect(await getReport(id)).toBeUndefined()
+  })
+
+  it('removes the photos of that report and keeps the photos of other reports', async () => {
+    const deletedId = await createReport(brokenLight, [fakePhoto(), fakePhoto()])
+    const keptId = await createReport({ title: 'Graffiti', category: 'graffiti' }, [fakePhoto()])
+
+    await deleteReport(deletedId)
+
+    expect(await getPhotosForReport(deletedId)).toHaveLength(0)
+    expect(await getPhotosForReport(keptId)).toHaveLength(1)
+    expect(await db.photos.count()).toBe(1)
+  })
+})
+
+describe('photos', () => {
+  it('adds a photo to an existing report', async () => {
+    const id = await createReport(brokenLight)
+
+    await addPhoto(id, { ...fakePhoto(), kind: 'after' })
+
+    const photos = await getPhotosForReport(id)
+    expect(photos).toHaveLength(1)
+    expect(photos[0].kind).toBe('after')
+  })
+
+  it('deletes a single photo', async () => {
+    const id = await createReport(brokenLight, [fakePhoto(), fakePhoto()])
+    const [first] = await getPhotosForReport(id)
+
+    await deletePhoto(first.id)
+
+    expect(await getPhotosForReport(id)).toHaveLength(1)
+  })
+})

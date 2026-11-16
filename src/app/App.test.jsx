@@ -35,10 +35,11 @@ describe('App routing', () => {
     expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument()
   })
 
-  it('keeps the Reports tab active on a report detail route', () => {
+  it('keeps the Reports tab active on a report detail route', async () => {
     renderAt('/reports/7')
 
-    expect(screen.getByRole('heading', { name: 'Report #7' })).toBeInTheDocument()
+    // The database is empty, so report 7 does not exist.
+    expect(await screen.findByRole('heading', { name: 'Report not found' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Reports' })).toHaveAttribute('aria-current', 'page')
   })
 

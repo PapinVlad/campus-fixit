@@ -14,6 +14,16 @@
   --color-accent: #fca311;
   --color-on-accent: #14213d;
   --color-focus: #1d4ed8;
+  --color-danger: #b42318;
+  --color-on-danger: #ffffff;
+
+  /* Status badges: dark text on a pale tint, all above 4.5:1 contrast */
+  --color-status-new-bg: #dbeafe;
+  --color-status-new-text: #1e3a8a;
+  --color-status-progress-bg: #fef3c7;
+  --color-status-progress-text: #78350f;
+  --color-status-resolved-bg: #dcfce7;
+  --color-status-resolved-text: #14532d;
 
   /* Type */
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
