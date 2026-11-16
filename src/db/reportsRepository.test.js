@@ -23,6 +23,9 @@ function fakePhoto() {
   }
 }
 
+// What the evidence camera records with each photo.
+const evidence = { lat: 55.8437, lng: -4.4299, accuracy: 8, heading: 47, tilt: -12, createdAt: 1000 }
+
 const brokenLight = {
   title: 'Broken street light',
   description: 'Car park B, near the entrance',
@@ -72,7 +75,7 @@ describe('createReport', () => {
   it('saves the location and camera direction recorded by the evidence camera', async () => {
     const id = await createReport(
       { ...brokenLight, lat: 55.8437, lng: -4.4299, accuracy: 8, heading: 47, tilt: -12 },
-      [{ ...fakePhoto(), heading: 47, tilt: -12, createdAt: 1000 }],
+      [{ ...fakePhoto(), ...evidence }],
     )
 
     expect(await getReport(id)).toMatchObject({
@@ -84,7 +87,7 @@ describe('createReport', () => {
       tilt: -12,
     })
     const [photo] = await getPhotosForReport(id)
-    expect(photo).toMatchObject({ heading: 47, tilt: -12, createdAt: 1000 })
+    expect(photo).toMatchObject(evidence)
   })
 
   it('leaves the location source empty when there are no coordinates', async () => {
@@ -148,6 +151,15 @@ describe('saveReportEdit', () => {
     expect(photoIds).toHaveLength(2)
     expect(photoIds).toContain(kept.id)
     expect(photoIds).not.toContain(removed.id)
+  })
+
+  it('saves where and in which direction a photo added in the edit was taken', async () => {
+    const id = await createReport(brokenLight)
+
+    await saveReportEdit(id, {}, { newPhotos: [{ ...fakePhoto(), ...evidence }] })
+
+    const [photo] = await getPhotosForReport(id)
+    expect(photo).toMatchObject(evidence)
   })
 
   it('rolls back the whole edit when a new photo cannot be stored', async () => {
@@ -232,6 +244,24 @@ describe('photos', () => {
     const photos = await getPhotosForReport(id)
     expect(photos).toHaveLength(1)
     expect(photos[0].kind).toBe('after')
+  })
+
+  it('saves where and in which direction an added photo was taken', async () => {
+    const id = await createReport(brokenLight)
+
+    await addPhoto(id, { ...fakePhoto(), ...evidence })
+
+    const [photo] = await getPhotosForReport(id)
+    expect(photo).toMatchObject(evidence)
+  })
+
+  it('stores null for a photo picked from the gallery', async () => {
+    const id = await createReport(brokenLight)
+
+    await addPhoto(id, fakePhoto())
+
+    const [photo] = await getPhotosForReport(id)
+    expect(photo).toMatchObject({ lat: null, lng: null, accuracy: null, heading: null, tilt: null })
   })
 
   it('deletes a single photo', async () => {

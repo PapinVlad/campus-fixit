@@ -1,5 +1,6 @@
-import { act, renderHook } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { mockPermissions, removeMockPermissions } from '../test/mockPermissions.js'
 import { useCamera } from './useCamera.js'
 
 function fakeStream() {
@@ -20,6 +21,7 @@ function cameraError(name) {
 
 afterEach(() => {
   delete navigator.mediaDevices
+  removeMockPermissions()
 })
 
 describe('useCamera', () => {
@@ -96,6 +98,34 @@ describe('useCamera', () => {
     await starting
 
     expect(stream.track.stop).toHaveBeenCalled()
+  })
+
+  it('starts by itself when a blocked camera is allowed in the settings', async () => {
+    const permissions = mockPermissions({ camera: 'denied' })
+    const getUserMedia = vi.fn().mockRejectedValue(cameraError('NotAllowedError'))
+    mockGetUserMedia(getUserMedia)
+    const { result } = renderHook(() => useCamera())
+    await waitFor(() => expect(result.current.permission).toBe('denied'))
+    await act(() => result.current.start())
+    expect(result.current.status).toBe('denied')
+
+    // The user allows the camera in the site settings.
+    getUserMedia.mockResolvedValue(fakeStream())
+    act(() => permissions.change('camera', 'granted'))
+
+    await waitFor(() => expect(result.current.status).toBe('live'))
+  })
+
+  it('does not start by itself if the camera was never opened', async () => {
+    const permissions = mockPermissions({ camera: 'denied' })
+    const getUserMedia = vi.fn()
+    mockGetUserMedia(getUserMedia)
+    const { result } = renderHook(() => useCamera())
+    await waitFor(() => expect(result.current.permission).toBe('denied'))
+
+    act(() => permissions.change('camera', 'granted'))
+
+    expect(getUserMedia).not.toHaveBeenCalled()
   })
 
   it('refuses to capture before the video has a frame', async () => {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { usePermissionState } from './usePermissionState.js'
 
 const CONSTRAINTS = {
   audio: false,
@@ -24,10 +25,12 @@ export function isCameraSupported() {
 
 // The live camera. Put videoRef on a <video autoPlay playsInline muted>.
 // status: idle | starting | live | denied | unavailable | error
+// permission: what the browser has stored (see usePermissionState).
 export function useCamera() {
   const videoRef = useRef(null)
   const streamRef = useRef(null)
   const mountedRef = useRef(false)
+  const askedRef = useRef(false) // true while the user wants the camera on
   const [status, setStatus] = useState('idle')
   const [error, setError] = useState(null)
 
@@ -35,6 +38,7 @@ export function useCamera() {
     // Stopping the tracks turns the camera (and its indicator light) off.
     streamRef.current?.getTracks().forEach((track) => track.stop())
     streamRef.current = null
+    askedRef.current = false
     setStatus('idle')
   }, [])
 
@@ -44,6 +48,7 @@ export function useCamera() {
       return
     }
 
+    askedRef.current = true
     setStatus('starting')
     setError(null)
     try {
@@ -61,6 +66,12 @@ export function useCamera() {
       setError(cameraError.message)
     }
   }, [])
+
+  // A "denied" camera cannot be asked for again. When the user allows it in
+  // the site settings, start the camera without a new click.
+  const permission = usePermissionState('camera', () => {
+    if (askedRef.current && !streamRef.current) start()
+  })
 
   // The <video> may appear before or after the stream is ready,
   // so connect them here once the status says "live".
@@ -101,5 +112,5 @@ export function useCamera() {
     })
   }, [])
 
-  return { videoRef, status, error, start, stop, capture }
+  return { videoRef, status, permission, error, start, stop, capture }
 }

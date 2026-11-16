@@ -4,11 +4,12 @@ import styles from './CameraView.module.css'
 const PROBLEM_STATUSES = ['denied', 'unavailable', 'error']
 
 // The full-screen viewfinder: video, shutter button and, when the camera
-// did not start, the problem panel. `status` comes from useCamera;
+// did not start, the problem panel. `status` and `permission` come from useCamera;
 // `children` is the HUD drawn over the live picture.
 export default function CameraView({
   videoRef,
   status,
+  permission,
   onShutter,
   onRetry,
   onUseFilePicker,
@@ -39,7 +40,12 @@ export default function CameraView({
       )}
 
       {PROBLEM_STATUSES.includes(status) && (
-        <CameraProblem status={status} onRetry={onRetry} onUseFilePicker={onUseFilePicker} />
+        <CameraProblem
+          status={status}
+          permission={permission}
+          onRetry={onRetry}
+          onUseFilePicker={onUseFilePicker}
+        />
       )}
     </div>
   )

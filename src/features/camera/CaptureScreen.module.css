@@ -35,36 +35,3 @@
   font-size: var(--text-sm);
   color: var(--color-text-muted);
 }
-
-/* Camera step: the picture fills the whole screen, edge to edge.
-   Fixed height (not min-height) so the page cannot scroll under the viewfinder. */
-.cameraScreen {
-  position: relative;
-  height: 100dvh;
-  display: flex;
-  flex-direction: column;
-  background: var(--color-camera-bg);
-}
-
-/* The header floats over the picture: only the close button is visible. */
-.cameraScreen .header {
-  position: absolute;
-  top: calc(var(--space-3) + env(safe-area-inset-top));
-  left: var(--space-4);
-  z-index: 1;
-}
-
-.cameraScreen .close {
-  margin-left: 0;
-  color: var(--color-hud-text);
-  background: var(--color-hud-scrim);
-}
-
-.cameraScreen .title {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}

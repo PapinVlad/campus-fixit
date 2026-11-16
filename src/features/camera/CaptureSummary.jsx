@@ -1,18 +1,14 @@
 import { formatHeading, formatTilt } from '../../lib/compass.js'
 import { formatDateTime } from '../../lib/formatTime.js'
 import controls from '../../styles/controls.module.css'
+import LocationProblem from './LocationProblem.jsx'
 import styles from './CaptureSummary.module.css'
 
 const NOT_RECORDED = 'Not recorded'
 
-const LOCATION_PROBLEMS = {
-  denied: 'Location is blocked for this site. Allow it in the site permissions, then try again.',
-  unavailable: 'The location could not be found.',
-  timeout: 'Finding the location took too long.',
-}
-
 // Read-only list of what was recorded with the photo.
-// onRequestLocation (optional) adds a button for when there is no location yet.
+// When there is no location and `onRequestLocation` is given, it also shows
+// how to get one: a button, a "finding…" note, or the reason it failed.
 export default function CaptureSummary({
   capturedAt,
   lat,
@@ -21,10 +17,11 @@ export default function CaptureSummary({
   heading,
   tilt,
   locationStatus,
+  locationPermission,
   onRequestLocation,
 }) {
   const hasLocation = lat !== null && lng !== null
-  const isLocating = locationStatus === 'prompt'
+  const canAskForLocation = !hasLocation && Boolean(onRequestLocation)
 
   return (
     <section className={styles.summary} aria-label="Recorded with the photo">
@@ -47,21 +44,20 @@ export default function CaptureSummary({
         <dd>{tilt !== null ? formatTilt(tilt) : NOT_RECORDED}</dd>
       </dl>
 
-      {!hasLocation && LOCATION_PROBLEMS[locationStatus] && (
-        <p className={controls.error} role="alert">
-          {LOCATION_PROBLEMS[locationStatus]}
-        </p>
+      {canAskForLocation && locationStatus === 'idle' && (
+        <button type="button" className={controls.button} onClick={onRequestLocation}>
+          Add my location
+        </button>
       )}
 
-      {!hasLocation && onRequestLocation && (
-        <button
-          type="button"
-          className={controls.button}
-          onClick={onRequestLocation}
-          disabled={isLocating}
-        >
-          {isLocating ? 'Finding location…' : 'Add my location'}
-        </button>
+      {canAskForLocation && locationStatus === 'prompt' && <p role="status">Finding location…</p>}
+
+      {canAskForLocation && (
+        <LocationProblem
+          status={locationStatus}
+          permission={locationPermission}
+          onRetry={onRequestLocation}
+        />
       )}
     </section>
   )

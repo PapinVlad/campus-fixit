@@ -1,5 +1,6 @@
-import { act, renderHook } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { mockPermissions, removeMockPermissions } from '../test/mockPermissions.js'
 import { useGeolocation } from './useGeolocation.js'
 
 const PAISLEY = { coords: { latitude: 55.8437, longitude: -4.4299, accuracy: 8 } }
@@ -18,6 +19,7 @@ function mockGeolocation(overrides = {}) {
 
 afterEach(() => {
   delete navigator.geolocation
+  removeMockPermissions()
 })
 
 describe('useGeolocation', () => {
@@ -94,6 +96,51 @@ describe('useGeolocation', () => {
     act(() => result.current.request())
 
     expect(result.current.status).toBe('unavailable')
+  })
+
+  it('asks again by itself when a blocked permission is allowed in the settings', async () => {
+    const permissions = mockPermissions({ geolocation: 'denied' })
+    const geolocation = mockGeolocation({
+      getCurrentPosition: vi.fn((onSuccess, onError) => onError({ code: 1, message: 'denied' })),
+    })
+    const { result } = renderHook(() => useGeolocation())
+    await waitFor(() => expect(result.current.permission).toBe('denied'))
+    act(() => result.current.request())
+    expect(result.current.status).toBe('denied')
+
+    // The user allows location in the site settings.
+    geolocation.getCurrentPosition.mockImplementation((onSuccess) => onSuccess(PAISLEY))
+    act(() => permissions.change('geolocation', 'granted'))
+
+    expect(result.current.permission).toBe('granted')
+    expect(result.current.status).toBe('granted')
+    expect(result.current.coords).toEqual({ lat: 55.8437, lng: -4.4299 })
+  })
+
+  it('does not ask by itself if the user never asked for the location', async () => {
+    const permissions = mockPermissions({ geolocation: 'denied' })
+    const geolocation = mockGeolocation()
+    const { result } = renderHook(() => useGeolocation())
+    await waitFor(() => expect(result.current.permission).toBe('denied'))
+
+    act(() => permissions.change('geolocation', 'granted'))
+
+    expect(geolocation.getCurrentPosition).not.toHaveBeenCalled()
+  })
+
+  it('works again when "Try again" is pressed after device location is turned on', () => {
+    const geolocation = mockGeolocation({
+      getCurrentPosition: vi.fn((onSuccess, onError) => onError({ code: 2, message: 'off' })),
+    })
+    const { result } = renderHook(() => useGeolocation())
+    act(() => result.current.request())
+    expect(result.current.status).toBe('unavailable')
+
+    geolocation.getCurrentPosition.mockImplementation((onSuccess) => onSuccess(PAISLEY))
+    act(() => result.current.request())
+
+    expect(result.current.status).toBe('granted')
+    expect(result.current.error).toBeNull()
   })
 
   it('watches only when asked to, and clears the watch on unmount', () => {

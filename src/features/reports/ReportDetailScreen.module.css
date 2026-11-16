@@ -43,6 +43,13 @@
   background: var(--color-border);
 }
 
+.caption {
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .noPhotos {
   padding: var(--space-6);
   border: 1px dashed var(--color-text-muted);

@@ -1,30 +1,12 @@
+import { describeCameraProblem } from '../../lib/permissionProblems.js'
 import controls from '../../styles/controls.module.css'
 import styles from './CameraProblem.module.css'
 
-const PROBLEMS = {
-  denied: {
-    title: 'Camera access is blocked',
-    text: 'Campus FixIt cannot open the camera until you allow it:',
-    steps: [
-      'Tap the icon to the left of the address bar (a lock or two sliders).',
-      'Open Permissions and set Camera to Allow.',
-      'Come back here and tap Try again.',
-    ],
-    hint: 'Installed app: Android Settings → Apps → Campus FixIt → Permissions → Camera.',
-  },
-  unavailable: {
-    title: 'No camera found',
-    text: 'This device has no camera that the browser can use.',
-  },
-  error: {
-    title: 'The camera could not start',
-    text: 'Another app may be using it. Close that app and try again.',
-  },
-}
-
 // Shown instead of the picture when the camera did not start.
-export default function CameraProblem({ status, onRetry, onUseFilePicker }) {
-  const problem = PROBLEMS[status]
+// "Try again" is hidden when the permission is blocked: the browser would
+// refuse without asking. The camera then starts by itself once it is allowed.
+export default function CameraProblem({ status, permission, onRetry, onUseFilePicker }) {
+  const problem = describeCameraProblem(status, permission)
 
   return (
     <div className={styles.problem} role="alert">
@@ -40,9 +22,11 @@ export default function CameraProblem({ status, onRetry, onUseFilePicker }) {
       {problem.hint && <p className={styles.hint}>{problem.hint}</p>}
 
       <div className={styles.actions}>
-        <button type="button" className={controls.primary} onClick={onRetry}>
-          Try again
-        </button>
+        {problem.canRetry && (
+          <button type="button" className={controls.primary} onClick={onRetry}>
+            Try again
+          </button>
+        )}
         <button type="button" className={controls.button} onClick={onUseFilePicker}>
           Choose a photo instead
         </button>

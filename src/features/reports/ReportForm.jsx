@@ -1,7 +1,9 @@
 import { Camera, X } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import BlobImage from '../../components/BlobImage.jsx'
+import { isCameraSupported } from '../../hooks/useCamera.js'
+import EvidenceCamera from '../camera/EvidenceCamera.jsx'
 import { preparePhoto } from '../../lib/compressImage.js'
 import controls from '../../styles/controls.module.css'
 import { CATEGORIES } from './categories.js'
@@ -40,6 +42,10 @@ export default function ReportForm({
   const [errors, setErrors] = useState({})
   const [photoStatus, setPhotoStatus] = useState('idle') // idle | processing | error
   const [saveStatus, setSaveStatus] = useState('idle') // idle | saving | error
+  // The evidence camera opens on top of the form; the form stays mounted,
+  // so what the user has typed is still there afterwards.
+  const [cameraOpen, setCameraOpen] = useState(false)
+  const fileInputRef = useRef(null)
 
   const keptPhotos = existingPhotos.filter((photo) => !removedPhotoIds.includes(photo.id))
 
@@ -57,6 +63,19 @@ export default function ReportForm({
     } catch {
       setPhotoStatus('error')
     }
+  }
+
+  // A photo from the evidence camera: it carries its own location and direction.
+  function handleCameraPhoto(photo) {
+    setNewPhotos((photos) => [...photos, { key: crypto.randomUUID(), ...photo }])
+    setCameraOpen(false)
+  }
+
+  // "Choose a photo instead" in the camera: close it and open the file picker.
+  // This runs inside the click, which browsers require for opening a picker.
+  function handleUseFilePicker() {
+    setCameraOpen(false)
+    fileInputRef.current.click()
   }
 
   async function handleSubmit(event) {
@@ -179,9 +198,11 @@ export default function ReportForm({
           </ul>
         )}
 
-        {/* capture="environment" opens the rear camera on phones;
-            on desktop it is ignored and a file picker opens. */}
+        {/* The fallback: a file picker. capture="environment" opens the phone's
+            own camera app; on desktop it is ignored. A photo picked this way
+            has no location or direction. */}
         <input
+          ref={fileInputRef}
           id="report-form-photo"
           type="file"
           accept="image/*"
@@ -190,10 +211,22 @@ export default function ReportForm({
           onChange={handleFileChange}
           disabled={photoStatus === 'processing'}
         />
-        <label htmlFor="report-form-photo" className={`${controls.button} ${styles.fileLabel}`}>
-          <Camera aria-hidden="true" size={20} />
-          {photoStatus === 'processing' ? 'Processing photo…' : 'Add photo'}
-        </label>
+        {isCameraSupported() ? (
+          <button
+            type="button"
+            className={`${controls.button} ${styles.fileLabel}`}
+            onClick={() => setCameraOpen(true)}
+            disabled={photoStatus === 'processing'}
+          >
+            <Camera aria-hidden="true" size={20} />
+            {photoStatus === 'processing' ? 'Processing photo…' : 'Add photo'}
+          </button>
+        ) : (
+          <label htmlFor="report-form-photo" className={`${controls.button} ${styles.fileLabel}`}>
+            <Camera aria-hidden="true" size={20} />
+            {photoStatus === 'processing' ? 'Processing photo…' : 'Add photo'}
+          </label>
+        )}
 
         {photoStatus === 'error' && (
           <p className={controls.error} role="alert">
@@ -220,6 +253,16 @@ export default function ReportForm({
           {saveStatus === 'saving' ? 'Saving…' : submitLabel}
         </button>
       </div>
+
+      {/* A fixed full-screen layer; all its buttons are type="button",
+          so they never submit the form. */}
+      {cameraOpen && (
+        <EvidenceCamera
+          onPhoto={handleCameraPhoto}
+          onUseFilePicker={handleUseFilePicker}
+          onClose={() => setCameraOpen(false)}
+        />
+      )}
     </form>
   )
 }

@@ -1,13 +1,15 @@
-import { ArrowLeft, Pencil, Trash2 } from 'lucide-react'
+import { ArrowLeft, Camera, Pencil, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import BlobImage from '../../components/BlobImage.jsx'
 import ConfirmDialog from '../../components/ConfirmDialog.jsx'
-import { deleteReport, setStatus } from '../../db/reportsRepository.js'
+import { addPhoto, deleteReport, setStatus } from '../../db/reportsRepository.js'
+import { isCameraSupported } from '../../hooks/useCamera.js'
 import { useReport } from '../../hooks/useReport.js'
 import { formatHeading, formatTilt } from '../../lib/compass.js'
 import { formatDateTime } from '../../lib/formatTime.js'
 import controls from '../../styles/controls.module.css'
+import EvidenceCamera from '../camera/EvidenceCamera.jsx'
 import CategoryChip from './CategoryChip.jsx'
 import styles from './ReportDetailScreen.module.css'
 import ReportNotFound from './ReportNotFound.jsx'
@@ -16,11 +18,22 @@ import StatusStepper from './StatusStepper.jsx'
 
 const NOT_RECORDED = 'Not recorded'
 
+// "NE 47° · 12° down · ±8 m" for a camera photo.
+// `!= null` also covers photos saved before these fields existed (undefined).
+function describePhoto(photo) {
+  const parts = []
+  if (photo.heading != null) parts.push(formatHeading(photo.heading))
+  if (photo.tilt != null) parts.push(formatTilt(photo.tilt))
+  if (photo.accuracy != null) parts.push(`±${Math.round(photo.accuracy)} m`)
+  return parts.length > 0 ? parts.join(' · ') : 'No location or direction recorded'
+}
+
 export default function ReportDetailScreen() {
   const { id } = useParams()
   const navigate = useNavigate()
   const { report, photos, loading } = useReport(id)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const [cameraOpen, setCameraOpen] = useState(false)
 
   if (loading) return null
   if (!report) return <ReportNotFound />
@@ -31,6 +44,13 @@ export default function ReportDetailScreen() {
     navigate('/reports', { replace: true })
   }
 
+  // The photo arrives with its own location and direction and is saved at once.
+  async function handleCameraPhoto(photo) {
+    await addPhoto(report.id, photo)
+    setCameraOpen(false)
+  }
+
+  const editPath = `/reports/${report.id}/edit`
   const hasLocation = report.lat !== null && report.lng !== null
 
   return (
@@ -49,11 +69,33 @@ export default function ReportDetailScreen() {
                 alt={`Photo ${index + 1} of ${photos.length}`}
                 className={styles.image}
               />
+              <p className={styles.caption}>{describePhoto(photo)}</p>
             </li>
           ))}
         </ul>
       ) : (
         <p className={styles.noPhotos}>No photos attached.</p>
+      )}
+
+      {/* Without a live camera the edit form has the file picker. */}
+      {isCameraSupported() ? (
+        <button type="button" className={controls.button} onClick={() => setCameraOpen(true)}>
+          <Camera aria-hidden="true" size={18} />
+          Add photo
+        </button>
+      ) : (
+        <Link to={editPath} className={controls.button}>
+          <Camera aria-hidden="true" size={18} />
+          Add photo
+        </Link>
+      )}
+
+      {cameraOpen && (
+        <EvidenceCamera
+          onPhoto={handleCameraPhoto}
+          onUseFilePicker={() => navigate(editPath)}
+          onClose={() => setCameraOpen(false)}
+        />
       )}
 
       <header className={styles.header}>
@@ -97,7 +139,7 @@ export default function ReportDetailScreen() {
       </section>
 
       <div className={styles.actions}>
-        <Link to={`/reports/${report.id}/edit`} className={controls.button}>
+        <Link to={editPath} className={controls.button}>
           <Pencil aria-hidden="true" size={18} />
           Edit
         </Link>

@@ -3,13 +3,24 @@ import { db } from './db.js'
 // All writes to reports and photos go through these functions.
 // Components never import `db` directly.
 
-// heading, tilt and createdAt come from the evidence camera;
-// a photo picked from the gallery has no direction.
+// Every photo keeps where and in which direction it was taken, because photos
+// of one report can be taken from different spots. The values come from the
+// evidence camera; a photo picked from the gallery has none (null).
 function buildPhotoRecord(
   reportId,
-  { blob, thumb, kind = 'before', heading = null, tilt = null, createdAt = Date.now() },
+  {
+    blob,
+    thumb,
+    kind = 'before',
+    createdAt = Date.now(),
+    lat = null,
+    lng = null,
+    accuracy = null,
+    heading = null,
+    tilt = null,
+  },
 ) {
-  return { reportId, kind, blob, thumb, createdAt, heading, tilt }
+  return { reportId, kind, blob, thumb, createdAt, lat, lng, accuracy, heading, tilt }
 }
 
 // Saves a report together with its photos. One transaction: if a photo
