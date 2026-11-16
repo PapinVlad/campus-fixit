@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { getViewCone, movePoint } from './viewCone.js'
+import { getConeStyle, getViewCone, movePoint } from './viewCone.js'
 
 const PAISLEY = { lat: 55.8438, lng: -4.4299 }
 
@@ -78,5 +78,47 @@ describe('getViewCone', () => {
     const [apex, ...arc] = getViewCone({ ...PAISLEY, heading: 0 }, { widthDeg: 90, lengthM: 10 })
 
     expect(distance(apex, arc[0])).toBeCloseTo(10, 5)
+  })
+})
+
+describe('getConeStyle', () => {
+  // A camera photo with a good fix and a north-referenced compass.
+  const trusted = { heading: 47, headingAbsolute: true, accuracy: 8, needsCalibration: false }
+
+  it('draws the normal 50° cone for a trusted heading', () => {
+    expect(getConeStyle(trusted)).toEqual({ widthDeg: 50, uncertain: false })
+  })
+
+  it('draws no cone without a heading (an uploaded photo has none)', () => {
+    expect(getConeStyle({ ...trusted, heading: null })).toBeNull()
+  })
+
+  it('draws no cone when the heading is not measured from north', () => {
+    expect(getConeStyle({ ...trusted, headingAbsolute: false })).toBeNull()
+  })
+
+  it('draws no cone for a report saved before the field existed', () => {
+    expect(getConeStyle({ heading: 47, accuracy: 8 })).toBeNull()
+  })
+
+  it('widens and fades the cone when the GPS accuracy is poor', () => {
+    expect(getConeStyle({ ...trusted, accuracy: 35 })).toEqual({ widthDeg: 90, uncertain: true })
+  })
+
+  it('treats exactly 20 m as still good', () => {
+    expect(getConeStyle({ ...trusted, accuracy: 20 }).uncertain).toBe(false)
+  })
+
+  it('widens and fades the cone when the compass had asked for calibration', () => {
+    expect(getConeStyle({ ...trusted, needsCalibration: true })).toEqual({
+      widthDeg: 90,
+      uncertain: true,
+    })
+  })
+
+  it('widens and fades the cone when the location was set by hand', () => {
+    expect(
+      getConeStyle({ ...trusted, accuracy: null, locationSource: 'manual' }).uncertain,
+    ).toBe(true)
   })
 })

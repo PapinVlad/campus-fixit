@@ -2,10 +2,9 @@ import { Camera, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 import BottomSheet from '../../components/BottomSheet.jsx'
 import { isCameraSupported } from '../../hooks/useCamera.js'
-import { usePermissionState } from '../../hooks/usePermissionState.js'
 import { preparePhoto } from '../../lib/compressImage.js'
-import { getCurrentLocation } from '../../lib/location.js'
 import controls from '../../styles/controls.module.css'
+import PhotoLocationChoice from './PhotoLocationChoice.jsx'
 import styles from './ResolveDialog.module.css'
 
 // "Mark resolved": asks for an "after" photo before the status changes.
@@ -15,7 +14,9 @@ import styles from './ResolveDialog.module.css'
 // onCancel()     – leave the status as it was
 export default function ResolveDialog({ open, onTakePhoto, onPhoto, onSkip, onCancel }) {
   const [uploadStatus, setUploadStatus] = useState('idle') // idle | processing | error
-  const locationPermission = usePermissionState('geolocation')
+  // An uploaded photo, compressed, waiting for "where does it belong?":
+  // { blob, thumb }, or null. While it is set the sheet shows that question.
+  const [pendingUpload, setPendingUpload] = useState(null)
   // True once the sheet was closed while a photo was still being prepared.
   const cancelledRef = useRef(false)
 
@@ -28,14 +29,26 @@ export default function ResolveDialog({ open, onTakePhoto, onPhoto, onSkip, onCa
     cancelledRef.current = false
     setUploadStatus('processing')
     try {
-      const { blob, thumb } = await preparePhoto(file)
-      // As in the report form: the position is added only when location is
-      // already allowed, so picking a file never causes a permission prompt.
-      const location = locationPermission === 'granted' ? await getCurrentLocation() : null
+      const prepared = await preparePhoto(file)
       // Preparing takes a moment. If the user cancelled meanwhile, stop
       // here: the report must not be resolved behind their back.
       if (cancelledRef.current) return
-      await onPhoto({ blob, thumb, source: 'upload', ...location })
+      // As in the report form: the phone's position is not attached
+      // silently, the user is asked where the photo belongs.
+      setPendingUpload(prepared)
+      setUploadStatus('idle')
+    } catch {
+      setUploadStatus('error')
+    }
+  }
+
+  // The answer: { lat, lng, accuracy, locationSource }, or null (no location).
+  async function handleLocationChosen(location) {
+    const photo = { ...pendingUpload, source: 'upload', ...location }
+    setPendingUpload(null)
+    setUploadStatus('processing')
+    try {
+      await onPhoto(photo)
       setUploadStatus('idle')
     } catch {
       setUploadStatus('error')
@@ -47,10 +60,22 @@ export default function ResolveDialog({ open, onTakePhoto, onPhoto, onSkip, onCa
   function handleCancel() {
     cancelledRef.current = true
     setUploadStatus('idle')
+    setPendingUpload(null)
     onCancel()
   }
 
   const busy = uploadStatus === 'processing'
+
+  if (pendingUpload) {
+    return (
+      <BottomSheet open={open} title="Where was this photo taken?" onClose={handleCancel}>
+        <PhotoLocationChoice onChoose={handleLocationChosen} />
+        <button type="button" className={styles.cancel} onClick={handleCancel}>
+          Cancel
+        </button>
+      </BottomSheet>
+    )
+  }
 
   return (
     <BottomSheet open={open} title="Mark as resolved" onClose={handleCancel}>

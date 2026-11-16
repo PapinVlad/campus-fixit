@@ -1,14 +1,16 @@
-import { Camera, Upload, X } from 'lucide-react'
+import { Camera, MapPin, Upload, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import BlobImage from '../../components/BlobImage.jsx'
+import BottomSheet from '../../components/BottomSheet.jsx'
 import { isCameraSupported } from '../../hooks/useCamera.js'
-import { usePermissionState } from '../../hooks/usePermissionState.js'
-import { getCurrentLocation } from '../../lib/location.js'
-import EvidenceCamera from '../camera/EvidenceCamera.jsx'
 import { preparePhoto } from '../../lib/compressImage.js'
+import { formatLocation, pickReportLocation } from '../../lib/location.js'
 import controls from '../../styles/controls.module.css'
+import EvidenceCamera from '../camera/EvidenceCamera.jsx'
+import LocationPicker from '../map/LocationPicker.jsx'
 import { CATEGORIES } from './categories.js'
+import PhotoLocationChoice from './PhotoLocationChoice.jsx'
 import styles from './ReportForm.module.css'
 
 const TITLE_MAX_LENGTH = 80
@@ -21,12 +23,24 @@ function validate({ title, category }) {
 }
 
 // Used for both "new report" and "edit report".
-// onSubmit receives { fields, newPhotos, removedPhotoIds } and does the saving.
+// onSubmit receives { fields, newPhotos, removedPhotoIds, location,
+// manualLocation } and does the saving.
+//
+// The "Location" row shows where the report is and lets the user set a point
+// on the map when there is no GPS location:
+//   baseLocation        – what the screen already knows: the saved location
+//                         (edit) or the "Add my location" fix (new report)
+//   locationFromPhotos  – new report: the first photo with a location decides
+//   locationActions     – extra controls shown while there is no location
+//                         (the "Add my location" button on a new report)
 export default function ReportForm({
   initialValues = { title: '', description: '', category: '' },
   existingPhotos = [],
   // Photos taken before the form opened (the evidence camera), already compressed.
   initialPhotos = [],
+  baseLocation = null,
+  locationFromPhotos = false,
+  locationActions = null,
   submitLabel,
   cancelTo,
   onSubmit,
@@ -36,7 +50,7 @@ export default function ReportForm({
   const [category, setCategory] = useState(initialValues.category)
   // Photos not saved yet, already compressed: { key, blob, thumb, source }.
   // A camera photo also carries location, heading, tilt and createdAt;
-  // an uploaded one carries a location only if location is allowed.
+  // an uploaded one carries a location only if the user chose one.
   const [newPhotos, setNewPhotos] = useState(() =>
     initialPhotos.map((photo) => ({ key: crypto.randomUUID(), ...photo })),
   )
@@ -44,7 +58,12 @@ export default function ReportForm({
   const [removedPhotoIds, setRemovedPhotoIds] = useState([])
   const [errors, setErrors] = useState({})
   const [photoStatus, setPhotoStatus] = useState('idle') // idle | processing | error | cancelled
-  const locationPermission = usePermissionState('geolocation')
+  // An uploaded photo that is compressed and waits for the answer to
+  // "where does it belong?": { blob, thumb }, or null.
+  const [pendingUpload, setPendingUpload] = useState(null)
+  // A point the user set on the map: { lat, lng }, or null.
+  const [manualLocation, setManualLocation] = useState(null)
+  const [pickerOpen, setPickerOpen] = useState(false)
   const [saveStatus, setSaveStatus] = useState('idle') // idle | saving | error
   // The evidence camera opens on top of the form; the form stays mounted,
   // so what the user has typed is still there afterwards.
@@ -77,19 +96,25 @@ export default function ReportForm({
 
     setPhotoStatus('processing')
     try {
-      const { blob, thumb } = await preparePhoto(file)
-      // Attach the current position, but only when location is already
-      // allowed: picking a file must never cause a permission prompt.
-      // The compass and tilt belong to the live camera, so they stay null.
-      const location = locationPermission === 'granted' ? await getCurrentLocation() : null
-      setNewPhotos((photos) => [
-        ...photos,
-        { key: crypto.randomUUID(), blob, thumb, source: 'upload', ...location },
-      ])
+      // The phone's position is not attached silently: the file may have
+      // been taken somewhere else. The sheet below asks the user instead.
+      setPendingUpload(await preparePhoto(file))
       setPhotoStatus('idle')
     } catch {
       setPhotoStatus('error')
     }
+  }
+
+  // The answer from the sheet: { lat, lng, accuracy, locationSource }, or
+  // null for "No location" (also when the sheet is closed with Esc).
+  // The compass and tilt belong to the live camera, so they stay empty.
+  function finishUpload(location) {
+    if (!pendingUpload) return
+    setNewPhotos((photos) => [
+      ...photos,
+      { key: crypto.randomUUID(), ...pendingUpload, source: 'upload', ...location },
+    ])
+    setPendingUpload(null)
   }
 
   // A photo from the evidence camera: it carries its own location and direction.
@@ -106,6 +131,17 @@ export default function ReportForm({
     fileInputRef.current.click()
   }
 
+  const photoIsLocated =
+    locationFromPhotos && newPhotos.some((photo) => photo.lat != null && photo.lng != null)
+  const location = pickReportLocation({
+    photos: locationFromPhotos ? newPhotos : [],
+    manual: manualLocation,
+    current: baseLocation,
+  })
+  const hasLocation = location.lat !== null
+  // A GPS location is a measurement and is not replaced by a guess.
+  const canSetOnMap = !photoIsLocated && location.locationSource !== 'gps'
+
   async function handleSubmit(event) {
     event.preventDefault()
 
@@ -120,7 +156,12 @@ export default function ReportForm({
         // The repository picks the fields it stores; `key` is only for React.
         newPhotos,
         removedPhotoIds,
+        location,
+        manualLocation,
       })
+      // Still here: the screen did not leave (e.g. it is asking about a
+      // possible duplicate), so the button must work again.
+      setSaveStatus('idle')
     } catch {
       // Most likely the device is out of storage.
       setSaveStatus('error')
@@ -274,6 +315,18 @@ export default function ReportForm({
         )}
       </div>
 
+      <div className={controls.field}>
+        <span className={controls.label}>Location</span>
+        <p className={styles.location}>{formatLocation(location)}</p>
+        {!hasLocation && locationActions}
+        {canSetOnMap && (
+          <button type="button" className={controls.button} onClick={() => setPickerOpen(true)}>
+            <MapPin aria-hidden="true" size={20} />
+            {hasLocation ? 'Change the point on the map' : 'Set on map'}
+          </button>
+        )}
+      </div>
+
       {saveStatus === 'error' && (
         <p className={controls.error} role="alert">
           The report could not be saved. The device may be out of storage.
@@ -293,8 +346,26 @@ export default function ReportForm({
         </button>
       </div>
 
-      {/* A fixed full-screen layer; all its buttons are type="button",
-          so they never submit the form. */}
+      {/* The sheets and the camera sit inside the form, so all their buttons
+          are type="button": they never submit it. */}
+      <BottomSheet
+        open={pendingUpload !== null}
+        title="Where was this photo taken?"
+        onClose={() => finishUpload(null)}
+      >
+        {pendingUpload && <PhotoLocationChoice onChoose={finishUpload} />}
+      </BottomSheet>
+
+      <LocationPicker
+        open={pickerOpen}
+        initialPoint={hasLocation ? { lat: location.lat, lng: location.lng } : null}
+        onPick={(point) => {
+          setManualLocation(point)
+          setPickerOpen(false)
+        }}
+        onClose={() => setPickerOpen(false)}
+      />
+
       {cameraOpen && (
         <EvidenceCamera
           onPhoto={handleCameraPhoto}

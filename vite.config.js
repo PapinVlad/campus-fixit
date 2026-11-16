@@ -40,5 +40,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: './src/test/setup.js',
+    // Each worker loads jsdom and Leaflet; two keep the run within ~1 GB.
+    maxWorkers: 2,
   },
 })

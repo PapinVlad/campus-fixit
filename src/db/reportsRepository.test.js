@@ -2,13 +2,14 @@
 // The data layer has no DOM. Node's own Blob survives the copy into
 // fake-indexeddb; the jsdom Blob does not (it comes back as an empty object).
 import 'fake-indexeddb/auto'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { db } from './db.js'
 import {
   addPhoto,
   createReport,
   deletePhoto,
   deleteReport,
+  findNearbyOpenReport,
   getPhotosForReport,
   getReport,
   resolveReport,
@@ -323,6 +324,225 @@ describe('offline queue', () => {
     expect(await sendPendingReports()).toBe(0)
 
     expect((await getReport(id)).syncStatus).toBe('local')
+  })
+})
+
+// The repository reads navigator.onLine itself; the test replaces the object.
+function goOffline() {
+  vi.stubGlobal('navigator', { onLine: false })
+}
+
+describe('writes made offline', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  // A report that was already sent, then the connection drops.
+  async function sentReportThenOffline(photos = []) {
+    const id = await createReport(brokenLight, photos)
+    expect((await getReport(id)).syncStatus).toBe('sent')
+    goOffline()
+    return id
+  }
+
+  it('queues a new report', async () => {
+    goOffline()
+
+    const id = await createReport(brokenLight)
+
+    expect((await getReport(id)).syncStatus).toBe('pending')
+  })
+
+  it('queues an edited field', async () => {
+    const id = await sentReportThenOffline()
+
+    await updateReport(id, { title: 'Street light flickering' })
+
+    expect((await getReport(id)).syncStatus).toBe('pending')
+  })
+
+  it('queues an edit saved from the form', async () => {
+    const id = await sentReportThenOffline()
+
+    await saveReportEdit(id, { title: 'Street light flickering' }, { newPhotos: [fakePhoto()] })
+
+    expect((await getReport(id)).syncStatus).toBe('pending')
+  })
+
+  it('queues a status change', async () => {
+    const id = await sentReportThenOffline()
+
+    await setStatus(id, 'in_progress')
+
+    expect((await getReport(id)).syncStatus).toBe('pending')
+  })
+
+  it('queues "mark resolved"', async () => {
+    const id = await sentReportThenOffline()
+
+    await resolveReport(id, fakePhoto())
+
+    expect((await getReport(id)).syncStatus).toBe('pending')
+  })
+
+  it('queues the report when a photo is added', async () => {
+    const id = await sentReportThenOffline()
+    await db.reports.update(id, { updatedAt: 1 })
+
+    await addPhoto(id, fakePhoto())
+
+    const report = await getReport(id)
+    expect(report.syncStatus).toBe('pending')
+    expect(report.updatedAt).toBeGreaterThan(1)
+  })
+
+  it('queues the report when a photo is removed', async () => {
+    const id = await sentReportThenOffline([fakePhoto()])
+    const [photo] = await getPhotosForReport(id)
+
+    await deletePhoto(photo.id)
+
+    expect((await getReport(id)).syncStatus).toBe('pending')
+    expect(await getPhotosForReport(id)).toHaveLength(0)
+  })
+
+  it('is sent with the rest of the queue when the connection returns', async () => {
+    const id = await sentReportThenOffline()
+    await setStatus(id, 'in_progress')
+    vi.unstubAllGlobals()
+
+    expect(await sendPendingReports()).toBe(1)
+
+    expect((await getReport(id)).syncStatus).toBe('sent')
+  })
+})
+
+describe('writes made online', () => {
+  it('leave a sent report as "sent"', async () => {
+    const id = await createReport(brokenLight, [fakePhoto()])
+    const [photo] = await getPhotosForReport(id)
+
+    await updateReport(id, { title: 'Street light flickering' })
+    await setStatus(id, 'in_progress')
+    await addPhoto(id, fakePhoto())
+    await deletePhoto(photo.id)
+    await resolveReport(id)
+
+    expect((await getReport(id)).syncStatus).toBe('sent')
+  })
+
+  it('do not send a waiting report by themselves', async () => {
+    const id = await createReport(brokenLight, [], { online: false })
+
+    await setStatus(id, 'in_progress')
+
+    // Only sendPendingReports() empties the queue.
+    expect((await getReport(id)).syncStatus).toBe('pending')
+  })
+})
+
+describe('location source and heading trust', () => {
+  it("stores a point picked on the map as 'manual' without an accuracy", async () => {
+    const id = await createReport({
+      ...brokenLight,
+      lat: 55.8437,
+      lng: -4.4299,
+      accuracy: null,
+      locationSource: 'manual',
+    })
+
+    expect(await getReport(id)).toMatchObject({ locationSource: 'manual', accuracy: null })
+  })
+
+  it('stores the location source of each photo', async () => {
+    const id = await createReport(brokenLight, [
+      { ...fakePhoto(), ...evidence, source: 'camera' },
+      { ...fakePhoto(), lat: 55.8437, lng: -4.4299, locationSource: 'manual' },
+      fakePhoto(),
+    ])
+
+    const photos = await getPhotosForReport(id)
+    expect(photos.map((photo) => photo.locationSource)).toEqual(['gps', 'manual', null])
+  })
+
+  it('stores whether the heading was north-referenced and calibrated', async () => {
+    const id = await createReport(
+      { ...brokenLight, heading: 47, headingAbsolute: true, needsCalibration: true },
+      [{ ...fakePhoto(), ...evidence, headingAbsolute: true }],
+    )
+
+    expect(await getReport(id)).toMatchObject({ headingAbsolute: true, needsCalibration: true })
+    const [photo] = await getPhotosForReport(id)
+    expect(photo).toMatchObject({ headingAbsolute: true, needsCalibration: false })
+  })
+
+  it('treats a heading as not north-referenced unless told otherwise', async () => {
+    const id = await createReport({ ...brokenLight, heading: 47 })
+
+    expect((await getReport(id)).headingAbsolute).toBe(false)
+  })
+})
+
+describe('findNearbyOpenReport', () => {
+  const here = { lat: 55.8438, lng: -4.4299 }
+  // One degree of latitude is about 111 km, so 0.0001° is about 11 m.
+  const elevenMetresNorth = { lat: 55.8439, lng: -4.4299 }
+  const fiftyMetresNorth = { lat: 55.84425, lng: -4.4299 }
+
+  it('finds an open report of the same category within 25 m', async () => {
+    const id = await createReport({ ...brokenLight, ...elevenMetresNorth })
+
+    const found = await findNearbyOpenReport({ category: 'lighting', ...here })
+
+    expect(found.report.id).toBe(id)
+    expect(Math.round(found.distance)).toBe(11)
+  })
+
+  it('ignores a report that is further away', async () => {
+    await createReport({ ...brokenLight, ...fiftyMetresNorth })
+
+    expect(await findNearbyOpenReport({ category: 'lighting', ...here })).toBeNull()
+  })
+
+  it('ignores another category', async () => {
+    await createReport({ ...brokenLight, ...elevenMetresNorth })
+
+    expect(await findNearbyOpenReport({ category: 'litter', ...here })).toBeNull()
+  })
+
+  it('ignores a resolved report', async () => {
+    const id = await createReport({ ...brokenLight, ...elevenMetresNorth })
+    await setStatus(id, 'resolved')
+
+    expect(await findNearbyOpenReport({ category: 'lighting', ...here })).toBeNull()
+  })
+
+  it('counts a report that is in progress as open', async () => {
+    const id = await createReport({ ...brokenLight, ...elevenMetresNorth })
+    await setStatus(id, 'in_progress')
+
+    expect((await findNearbyOpenReport({ category: 'lighting', ...here })).report.id).toBe(id)
+  })
+
+  it('ignores reports without a location, and a new report without one', async () => {
+    await createReport(brokenLight)
+    await createReport({ ...brokenLight, ...elevenMetresNorth })
+
+    expect(await findNearbyOpenReport({ category: 'lighting', lat: null, lng: null })).toBeNull()
+    expect((await findNearbyOpenReport({ category: 'lighting', ...here })).report.lat).toBe(55.8439)
+  })
+
+  it('returns the nearest when several are close', async () => {
+    await createReport({ ...brokenLight, lat: 55.84395, lng: -4.4299 })
+    const nearest = await createReport({ ...brokenLight, lat: 55.84385, lng: -4.4299 })
+
+    expect((await findNearbyOpenReport({ category: 'lighting', ...here })).report.id).toBe(nearest)
+  })
+
+  it('respects the radius it is given', async () => {
+    await createReport({ ...brokenLight, ...elevenMetresNorth })
+
+    expect(await findNearbyOpenReport({ category: 'lighting', ...here }, 5)).toBeNull()
   })
 })
 

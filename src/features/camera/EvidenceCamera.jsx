@@ -23,7 +23,8 @@ const TITLES = {
 //
 // onPhoto(photo)    – the user accepted a photo:
 //                     { blob, thumb, source: 'camera', createdAt,
-//                       lat, lng, accuracy, heading, tilt }
+//                       lat, lng, accuracy, heading, headingAbsolute,
+//                       needsCalibration, tilt }
 // onUseFilePicker() – the user prefers (or needs) to pick a file instead
 // onClose()         – the user closed the camera without a photo
 export default function EvidenceCamera({ onPhoto, onUseFilePicker, onClose }) {
@@ -63,6 +64,9 @@ export default function EvidenceCamera({ onPhoto, onUseFilePicker, onClose }) {
       lng: geolocation.coords?.lng ?? null,
       accuracy: geolocation.accuracy,
       heading: orientation.heading,
+      // How far the heading can be trusted (used for the cone on the map).
+      headingAbsolute: orientation.isAbsolute,
+      needsCalibration: orientation.needsCalibration,
       tilt: orientation.tilt,
     })
     camera.stop()
@@ -93,6 +97,8 @@ export default function EvidenceCamera({ onPhoto, onUseFilePicker, onClose }) {
         createdAt: shot.capturedAt,
         ...location,
         heading: shot.heading,
+        headingAbsolute: shot.headingAbsolute,
+        needsCalibration: shot.needsCalibration,
         tilt: shot.tilt,
       })
     } catch {

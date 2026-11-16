@@ -87,6 +87,39 @@ describe('Offline queue', () => {
     expect(await screen.findByText('Sent')).toBeInTheDocument()
   })
 
+  it('puts a sent report back in the queue when its status is changed offline', async () => {
+    const user = userEvent.setup()
+    const id = await createReport({ title: 'Broken street light', category: 'lighting' })
+    renderAt(`/reports/${id}`)
+    expect(await screen.findByText('Sent')).toBeInTheDocument()
+
+    goOffline()
+    await user.click(screen.getByRole('button', { name: /In progress/ }))
+
+    expect(await screen.findByText('Waiting to send')).toBeInTheDocument()
+    expect((await db.reports.get(id)).syncStatus).toBe('pending')
+
+    goOnline()
+
+    expect(await screen.findByText('Back online. 1 report sent.')).toBeInTheDocument()
+    expect(await screen.findByText('Sent')).toBeInTheDocument()
+  })
+
+  it('puts a sent report back in the queue when it is edited offline', async () => {
+    const user = userEvent.setup()
+    const id = await createReport({ title: 'Broken street light', category: 'lighting' })
+    renderAt(`/reports/${id}/edit`)
+    const title = await screen.findByLabelText('Title')
+
+    goOffline()
+    await user.clear(title)
+    await user.type(title, 'Street light flickering')
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    expect(await screen.findByRole('heading', { name: 'Street light flickering' })).toBeInTheDocument()
+    expect(screen.getByText('Waiting to send')).toBeInTheDocument()
+  })
+
   it('flips the badge to "Sent" and says so when the connection returns', async () => {
     setOnLine(false)
     await createReport({ title: 'Broken street light', category: 'lighting' }, [], {

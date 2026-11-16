@@ -3,16 +3,16 @@ import { LocateFixed } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { CircleMarker, MapContainer, TileLayer, useMapEvents } from 'react-leaflet'
 import { useGeolocation } from '../../hooks/useGeolocation.js'
+import { useOnlineStatus } from '../../hooks/useOnlineStatus.js'
 import { useReports } from '../../hooks/useReports.js'
+import { getConeStyle } from '../../lib/viewCone.js'
+import ReportCard from '../reports/ReportCard.jsx'
+import { DEFAULT_ZOOM, PAISLEY_CAMPUS, TILE_ATTRIBUTION, TILE_MAX_ZOOM, TILE_URL } from './mapConfig.js'
 import MapFilters from './MapFilters.jsx'
 import styles from './MapScreen.module.css'
 import ReportPin from './ReportPin.jsx'
 import ReportPreviewSheet from './ReportPreviewSheet.jsx'
 import ViewCone from './ViewCone.jsx'
-
-// UWS Paisley campus: where the map opens when the user's position is unknown.
-const PAISLEY_CAMPUS = [55.8438, -4.4299]
-const DEFAULT_ZOOM = 17
 
 const LOCATION_NOTES = {
   prompt: 'Finding your location…',
@@ -38,6 +38,12 @@ export default function MapScreen() {
   // Yes at the start and after "Locate me"; no once the user has moved the
   // map, so a late GPS fix does not pull it away from what they are looking at.
   const [followUser, setFollowUser] = useState(true)
+
+  // Map pictures ("tiles") come from the network. `tilesLoaded` and
+  // `tilesFailed` say what happened to them since the screen opened.
+  const [tilesLoaded, setTilesLoaded] = useState(false)
+  const [tilesFailed, setTilesFailed] = useState(false)
+  const { online } = useOnlineStatus()
 
   const { reports, loading } = useReports({ category, status })
   const geolocation = useGeolocation()
@@ -73,11 +79,50 @@ export default function MapScreen() {
     setSelectedId(null)
   }
 
+  // Offline and not a single tile could be shown: a grey square with pins
+  // helps nobody, so the same reports are shown as a list instead. As soon
+  // as the connection is back, `online` is true and the map returns.
+  // (If some tiles did load, e.g. from the cache, the map stays.)
+  const mapUnavailable = !online && tilesFailed && !tilesLoaded
+
   const locatedReports = reports.filter((report) => report.lat !== null && report.lng !== null)
   const hiddenCount = reports.length - locatedReports.length
   // null when nothing is selected (or the selected report was deleted meanwhile).
   const selectedReport = locatedReports.find((report) => report.id === selectedId) ?? null
   const locationNote = LOCATION_NOTES[geolocation.status]
+
+  if (mapUnavailable) {
+    return (
+      <section className={styles.listScreen}>
+        <h1 className="visually-hidden">Campus map</h1>
+
+        <MapFilters
+          category={category}
+          status={status}
+          onCategoryChange={handleCategoryChange}
+          onStatusChange={handleStatusChange}
+        />
+
+        <p className={styles.unavailable} role="status">
+          Map unavailable offline — showing list
+        </p>
+
+        {!loading && reports.length === 0 && (
+          <p className={styles.unavailableNote}>
+            {category || status ? 'No reports match these filters.' : 'No reports yet.'}
+          </p>
+        )}
+
+        <ul className={styles.list}>
+          {reports.map((report) => (
+            <li key={report.id}>
+              <ReportCard report={report} />
+            </li>
+          ))}
+        </ul>
+      </section>
+    )
+  }
 
   return (
     <section className={styles.screen}>
@@ -91,27 +136,37 @@ export default function MapScreen() {
         zoomControl={false}
       >
         <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          maxZoom={19}
+          attribution={TILE_ATTRIBUTION}
+          url={TILE_URL}
+          maxZoom={TILE_MAX_ZOOM}
+          eventHandlers={{
+            tileload: () => setTilesLoaded(true),
+            tileerror: () => setTilesFailed(true),
+          }}
         />
         <MapEvents
           onClick={() => setSelectedId(null)}
           onDragStart={() => setFollowUser(false)}
         />
 
-        {/* Cones first, so the pins are drawn on top of them. */}
-        {locatedReports.map(
-          (report) =>
-            report.heading !== null && (
+        {/* Cones first, so the pins are drawn on top of them. A cone is
+            only drawn for a north-referenced heading; a less certain one is
+            wider and fainter (getConeStyle). */}
+        {locatedReports.map((report) => {
+          const cone = getConeStyle(report)
+          return (
+            cone && (
               <ViewCone
                 key={report.id}
                 lat={report.lat}
                 lng={report.lng}
                 heading={report.heading}
+                widthDeg={cone.widthDeg}
+                uncertain={cone.uncertain}
               />
-            ),
-        )}
+            )
+          )
+        })}
 
         {locatedReports.map((report) => (
           <ReportPin
@@ -126,7 +181,8 @@ export default function MapScreen() {
           <CircleMarker
             center={[coords.lat, coords.lng]}
             radius={8}
-            pathOptions={{ className: styles.userDot, interactive: false }}
+            className={styles.userDot}
+            interactive={false}
           />
         )}
       </MapContainer>

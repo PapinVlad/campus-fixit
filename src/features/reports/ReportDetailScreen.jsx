@@ -1,4 +1,4 @@
-import { ArrowLeft, Camera, Pencil, Trash2 } from 'lucide-react'
+import { ArrowLeft, Camera, Pencil, Trash2, Upload } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import BlobImage from '../../components/BlobImage.jsx'
@@ -8,6 +8,7 @@ import { isCameraSupported } from '../../hooks/useCamera.js'
 import { useReport } from '../../hooks/useReport.js'
 import { formatHeading, formatTilt } from '../../lib/compass.js'
 import { formatDateTime } from '../../lib/formatTime.js'
+import { formatLocation } from '../../lib/location.js'
 import controls from '../../styles/controls.module.css'
 import EvidenceCamera from '../camera/EvidenceCamera.jsx'
 import BeforeAfterSlider from './BeforeAfterSlider.jsx'
@@ -22,7 +23,8 @@ import SyncBadge from './SyncBadge.jsx'
 
 const NOT_RECORDED = 'Not recorded'
 
-// "Before · NE 47° · 12° down · ±8 m" for a camera photo.
+// "Before · NE 47° · 12° down · ±8 m" for a camera photo; an uploaded one
+// ends with "location set manually" or "no location" as the user chose.
 // `!= null` also covers photos saved before these fields existed (undefined).
 function describePhoto(photo) {
   const parts = [photo.kind === 'after' ? 'After' : 'Before']
@@ -36,7 +38,11 @@ function describePhoto(photo) {
         : 'Direction not recorded',
     )
   }
-  parts.push(photo.accuracy != null ? `±${Math.round(photo.accuracy)} m` : 'no location')
+  if (photo.locationSource === 'manual') {
+    parts.push('location set manually')
+  } else {
+    parts.push(photo.accuracy != null ? `±${Math.round(photo.accuracy)} m` : 'no location')
+  }
   return parts.join(' · ')
 }
 
@@ -114,7 +120,6 @@ export default function ReportDetailScreen() {
   }
 
   const editPath = `/reports/${report.id}/edit`
-  const hasLocation = report.lat !== null && report.lng !== null
 
   return (
     <article className={styles.screen}>
@@ -152,8 +157,8 @@ export default function ReportDetailScreen() {
         </button>
       ) : (
         <Link to={editPath} className={controls.button}>
-          <Camera aria-hidden="true" size={18} />
-          Add photo
+          <Upload aria-hidden="true" size={18} />
+          Upload photo
         </Link>
       )}
 
@@ -219,12 +224,15 @@ export default function ReportDetailScreen() {
             </>
           )}
           <dt>Location</dt>
-          <dd>
-            {hasLocation ? `${report.lat.toFixed(5)}, ${report.lng.toFixed(5)}` : NOT_RECORDED}
-            {hasLocation && report.accuracy !== null && ` (±${Math.round(report.accuracy)} m)`}
-          </dd>
+          <dd>{formatLocation(report)}</dd>
           <dt>Camera heading</dt>
-          <dd>{report.heading !== null ? formatHeading(report.heading) : NOT_RECORDED}</dd>
+          <dd>
+            {report.heading !== null ? formatHeading(report.heading) : NOT_RECORDED}
+            {/* === false: reports saved before this was recorded say nothing. */}
+            {report.heading !== null &&
+              report.headingAbsolute === false &&
+              ' (not north-referenced)'}
+          </dd>
           <dt>Camera tilt</dt>
           <dd>{report.tilt !== null ? formatTilt(report.tilt) : NOT_RECORDED}</dd>
         </dl>

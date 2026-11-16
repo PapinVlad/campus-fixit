@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Navigate, Route, Routes } from 'react-router'
 import OfflineBanner from '../components/OfflineBanner.jsx'
 import CaptureScreen from '../features/camera/CaptureScreen.jsx'
@@ -8,12 +9,21 @@ import ReportListScreen from '../features/reports/ReportListScreen.jsx'
 import SettingsScreen from '../features/settings/SettingsScreen.jsx'
 import { useOnlineStatus } from '../hooks/useOnlineStatus.js'
 import { useSyncQueue } from '../hooks/useSyncQueue.js'
+import { requestPersistentStorage } from '../lib/storage.js'
 import AppLayout from './AppLayout.jsx'
 
 export default function App() {
   // Here, above the routes, so the banner and the queue work on every screen.
   const { online } = useOnlineStatus()
   const sentCount = useSyncQueue(online)
+
+  // Once per start: ask the browser not to clear the app's data when the
+  // device runs short of space. Chrome shows no prompt for this; it does
+  // nothing when already granted or when the API is missing. Settings shows
+  // the result.
+  useEffect(() => {
+    requestPersistentStorage()
+  }, [])
 
   return (
     <>

@@ -97,11 +97,33 @@ describe('Mark resolved', () => {
       screen.getByLabelText('Upload an after photo'),
       new File(['photo'], 'fixed.jpg', { type: 'image/jpeg' }),
     )
+    // The sheet asks where the uploaded photo belongs before anything is saved.
+    const noLocation = await screen.findByRole('button', { name: 'No location' })
+    expect((await getReport(id)).status).toBe('new')
+    await user.click(noLocation)
 
     await waitFor(async () => expect((await getReport(id)).status).toBe('resolved'))
     const photos = await db.photos.where('reportId').equals(id).toArray()
     expect(photos).toHaveLength(1)
-    expect(photos[0]).toMatchObject({ kind: 'after', source: 'upload' })
+    expect(photos[0]).toMatchObject({ kind: 'after', source: 'upload', lat: null, locationSource: null })
+  })
+
+  it('does not resolve when the sheet is cancelled at the location question', async () => {
+    const user = userEvent.setup()
+    const id = await createLightReport()
+    renderAt(`/reports/${id}`)
+
+    await user.click(await screen.findByRole('button', { name: /Resolved/ }))
+    await user.upload(
+      screen.getByLabelText('Upload an after photo'),
+      new File(['photo'], 'fixed.jpg', { type: 'image/jpeg' }),
+    )
+    await screen.findByRole('button', { name: 'No location' })
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect((await getReport(id)).status).toBe('new')
+    expect(await db.photos.count()).toBe(0)
   })
 
   it('does not resolve when the sheet is cancelled while the photo is still being prepared', async () => {

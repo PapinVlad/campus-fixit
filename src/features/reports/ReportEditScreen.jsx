@@ -14,12 +14,26 @@ export default function ReportEditScreen() {
   if (!report) return <ReportNotFound />
 
   const detailPath = `/reports/${report.id}`
+  // The saved location; null lets the form offer "Set on map".
+  const savedLocation =
+    report.lat !== null && report.lng !== null
+      ? {
+          lat: report.lat,
+          lng: report.lng,
+          accuracy: report.accuracy,
+          locationSource: report.locationSource,
+        }
+      : null
 
-  async function handleSubmit({ fields, newPhotos, removedPhotoIds }) {
+  async function handleSubmit({ fields, newPhotos, removedPhotoIds, manualLocation }) {
     // As on the detail screen: a photo added to a resolved report shows the
     // result, so it is stored as an "after" photo.
     const kind = report.status === 'resolved' ? 'after' : 'before'
-    await saveReportEdit(report.id, fields, {
+    // A point set on the map: saved as 'manual', without an accuracy.
+    const locationFields = manualLocation
+      ? { ...manualLocation, accuracy: null, locationSource: 'manual' }
+      : {}
+    await saveReportEdit(report.id, { ...fields, ...locationFields }, {
       newPhotos: newPhotos.map((photo) => ({ ...photo, kind })),
       removedPhotoIds,
     })
@@ -32,6 +46,7 @@ export default function ReportEditScreen() {
       <ReportForm
         initialValues={report}
         existingPhotos={photos}
+        baseLocation={savedLocation}
         submitLabel="Save changes"
         cancelTo={detailPath}
         onSubmit={handleSubmit}

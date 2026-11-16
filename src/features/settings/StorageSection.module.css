@@ -1,0 +1,48 @@
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.subheading {
+  font-size: var(--text-md);
+}
+
+.intro {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  font-variant-numeric: tabular-nums;
+}
+
+.protected {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+
+.fileLabel {
+  text-align: center;
+}
+
+/* The real input is visually hidden, so its label shows the focus ring */
+.fileInput:focus-visible + .fileLabel {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}

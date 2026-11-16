@@ -5,6 +5,7 @@ import CategoryChip from '../reports/CategoryChip.jsx'
 import { CATEGORIES, getCategoryLabel } from '../reports/categories.js'
 import RecipientEditor from './RecipientEditor.jsx'
 import styles from './SettingsScreen.module.css'
+import StorageSection from './StorageSection.jsx'
 
 export default function SettingsScreen() {
   const { recipients, loading } = useRecipients()
@@ -58,6 +59,8 @@ export default function SettingsScreen() {
           </ul>
         )}
       </section>
+
+      <StorageSection />
 
       {/* key: a fresh editor (empty or pre-filled fields) for each category */}
       {editingCategory && (

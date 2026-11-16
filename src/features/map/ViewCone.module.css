@@ -5,3 +5,9 @@
   fill: var(--color-accent);
   fill-opacity: 0.4;
 }
+
+/* Poor GPS accuracy or an uncalibrated compass: "roughly this way". */
+.uncertain {
+  stroke-dasharray: 4 4;
+  fill-opacity: 0.15;
+}

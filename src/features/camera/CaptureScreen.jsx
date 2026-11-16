@@ -1,10 +1,12 @@
 import { X } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { createReport } from '../../db/reportsRepository.js'
+import { createReport, findNearbyOpenReport } from '../../db/reportsRepository.js'
 import { isCameraSupported } from '../../hooks/useCamera.js'
 import { useGeolocation } from '../../hooks/useGeolocation.js'
+import DuplicateWarning from '../reports/DuplicateWarning.jsx'
 import ReportForm from '../reports/ReportForm.jsx'
+import AddMyLocation from './AddMyLocation.jsx'
 import CaptureSummary from './CaptureSummary.jsx'
 import EvidenceCamera from './EvidenceCamera.jsx'
 import styles from './CaptureScreen.module.css'
@@ -16,47 +18,69 @@ export default function CaptureScreen() {
   const navigate = useNavigate()
   const [step, setStep] = useState(() => (isCameraSupported() ? 'camera' : 'form'))
   // The first camera photo: { blob, thumb, createdAt, lat, lng, accuracy, heading, tilt }.
-  // Its readings also become the location and direction of the report.
   const [photo, setPhoto] = useState(null)
-  // Only for a report without a camera photo ("Add my location" button).
+  // Only for a report without a located photo ("Add my location" button).
+  // Nothing is requested until the user presses that button.
   const geolocation = useGeolocation()
+  // A similar report nearby, found on Save: { report, distance, draft }.
+  // `draft` is the new report, kept until the user decides.
+  const [duplicate, setDuplicate] = useState(null)
+  const [saveFailed, setSaveFailed] = useState(false)
 
   function handlePhoto(takenPhoto) {
     setPhoto(takenPhoto)
     setStep('form')
   }
 
-  // The user uploads a photo instead of using the camera. If location is
-  // already allowed, fetch it now for the report (no prompt appears);
-  // otherwise the summary offers the "Add my location" button.
-  function handleUseFilePicker() {
-    if (geolocation.permission === 'granted') geolocation.request()
-    setStep('form')
-  }
-
-  const hasPhotoLocation = photo !== null && photo.lat !== null
-  const metadata = {
-    lat: hasPhotoLocation ? photo.lat : (geolocation.coords?.lat ?? null),
-    lng: hasPhotoLocation ? photo.lng : (geolocation.coords?.lng ?? null),
-    accuracy: hasPhotoLocation ? photo.accuracy : geolocation.accuracy,
-    heading: photo?.heading ?? null,
-    tilt: photo?.tilt ?? null,
-  }
-
-  async function handleSubmit({ fields, newPhotos }) {
+  async function save({ report, photos }) {
     // Saved without a connection → the report waits in the offline queue.
-    const id = await createReport({ ...fields, ...metadata }, newPhotos, {
-      online: navigator.onLine,
-    })
+    const id = await createReport(report, photos)
     // replace: Back from the new report should not reopen the filled-in form.
     navigate(`/reports/${id}`, { replace: true })
+  }
+
+  // `location` comes from the form: the first located photo, a point set on
+  // the map, or the "Add my location" fix. The direction is the camera's.
+  async function handleSubmit({ fields, newPhotos, location }) {
+    const cameraPhoto = newPhotos.find((item) => item.source === 'camera')
+    const draft = {
+      report: {
+        ...fields,
+        ...location,
+        heading: cameraPhoto?.heading ?? null,
+        headingAbsolute: cameraPhoto?.headingAbsolute ?? false,
+        needsCalibration: cameraPhoto?.needsCalibration ?? false,
+        tilt: cameraPhoto?.tilt ?? null,
+      },
+      photos: newPhotos,
+    }
+
+    // Same category, still open, within 25 m: probably the same fault.
+    // Ask before saving a second report about it.
+    const nearby = await findNearbyOpenReport(draft.report)
+    if (nearby) {
+      setSaveFailed(false)
+      setDuplicate({ ...nearby, draft })
+      return
+    }
+
+    await save(draft)
+  }
+
+  async function handleReportAnyway() {
+    try {
+      await save(duplicate.draft)
+    } catch {
+      // Most likely the device is out of storage.
+      setSaveFailed(true)
+    }
   }
 
   if (step === 'camera') {
     return (
       <EvidenceCamera
         onPhoto={handlePhoto}
-        onUseFilePicker={handleUseFilePicker}
+        onUseFilePicker={() => setStep('form')}
         onClose={() => navigate('/')}
       />
     )
@@ -77,19 +101,39 @@ export default function CaptureScreen() {
         </p>
       )}
 
-      <CaptureSummary
-        capturedAt={photo?.createdAt ?? null}
-        {...metadata}
-        locationStatus={geolocation.status}
-        locationPermission={geolocation.permission}
-        onRequestLocation={geolocation.request}
-      />
+      {/* Only what the camera recorded; the location is a row of the form. */}
+      {photo && (
+        <CaptureSummary
+          capturedAt={photo.createdAt}
+          heading={photo.heading}
+          tilt={photo.tilt}
+          showLocation={false}
+        />
+      )}
 
       <ReportForm
         initialPhotos={photo ? [photo] : []}
+        locationFromPhotos
+        baseLocation={
+          geolocation.coords ? { ...geolocation.coords, accuracy: geolocation.accuracy } : null
+        }
+        locationActions={
+          <AddMyLocation
+            status={geolocation.status}
+            permission={geolocation.permission}
+            onRequest={geolocation.request}
+          />
+        }
         submitLabel="Save report"
         cancelTo="/"
         onSubmit={handleSubmit}
+      />
+
+      <DuplicateWarning
+        duplicate={duplicate}
+        saveFailed={saveFailed}
+        onReportAnyway={handleReportAnyway}
+        onCancel={() => setDuplicate(null)}
       />
     </main>
   )

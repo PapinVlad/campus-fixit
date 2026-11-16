@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -27,7 +27,16 @@ function renderMap() {
   )
 }
 
-const light = { title: 'Broken street light', category: 'lighting', lat: 55.8438, lng: -4.4299, heading: 47 }
+// A camera report: the compass was north-referenced, so it gets a view cone.
+const light = {
+  title: 'Broken street light',
+  category: 'lighting',
+  lat: 55.8438,
+  lng: -4.4299,
+  accuracy: 8,
+  heading: 47,
+  headingAbsolute: true,
+}
 const bin = { title: 'Overflowing bin', category: 'litter', lat: 55.8441, lng: -4.4305 }
 
 beforeEach(async () => {
@@ -38,9 +47,21 @@ beforeEach(async () => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
 })
 
+// navigator.onLine is read-only, so the test replaces the property.
+function setOnLine(value) {
+  Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => value })
+}
+
+// Leaflet asks for map pictures as <img> elements. jsdom never loads them,
+// so the test reports the failure the browser would report offline.
+function failTile(container) {
+  fireEvent.error(container.querySelector('img.leaflet-tile'))
+}
+
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  delete navigator.onLine // back to jsdom's own value (true)
   delete navigator.geolocation
   removeMockPermissions()
 })
@@ -86,6 +107,38 @@ describe('Map screen', () => {
     await waitFor(() =>
       expect(container.querySelectorAll('.leaflet-overlay-pane path')).toHaveLength(1),
     )
+  })
+
+  it('draws no cone when the heading is not north-referenced', async () => {
+    await createReport({ ...light, headingAbsolute: false })
+    const { container } = renderMap()
+    await screen.findByTitle(/Broken street light/)
+
+    expect(container.querySelectorAll('.leaflet-overlay-pane path')).toHaveLength(0)
+  })
+
+  it('draws no cone for an uploaded photo, which has no heading', async () => {
+    await createReport({ ...light, heading: null, headingAbsolute: false }, [
+      { blob: new Blob(['full']), thumb: new Blob(['thumb']), source: 'upload' },
+    ])
+    const { container } = renderMap()
+    await screen.findByTitle(/Broken street light/)
+
+    expect(container.querySelectorAll('.leaflet-overlay-pane path')).toHaveLength(0)
+  })
+
+  it('marks the cone as uncertain when the accuracy is poor or the compass needed calibration', async () => {
+    await createReport(light)
+    await createReport({ ...light, title: 'Poor fix', lat: 55.8441, accuracy: 60 })
+    await createReport({ ...light, title: 'Uncalibrated', lat: 55.8444, needsCalibration: true })
+    const { container } = renderMap()
+    await screen.findByTitle(/Uncalibrated/)
+
+    await waitFor(() =>
+      expect(container.querySelectorAll('.leaflet-overlay-pane path')).toHaveLength(3),
+    )
+    // The CSS class is what makes it wider-looking, dashed and fainter.
+    expect(container.querySelectorAll('.leaflet-overlay-pane path[class*="uncertain"]')).toHaveLength(2)
   })
 
   it('filters the pins with the chips', async () => {
@@ -170,5 +223,86 @@ describe('Map screen', () => {
     await user.click(screen.getByRole('button', { name: 'Locate me' }))
 
     expect(screen.getByText(/Location is blocked, so the map shows the Paisley campus/)).toBeInTheDocument()
+  })
+})
+
+describe('Map screen offline', () => {
+  it('switches to the list when the map tiles cannot load offline', async () => {
+    setOnLine(false)
+    const id = await createReport(light)
+    await createReport({ title: 'No location', category: 'other' })
+    const { container } = renderMap()
+    await screen.findByTitle(/Broken street light/)
+
+    failTile(container)
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Map unavailable offline — showing list',
+    )
+    // The list shows every report, also the ones that have no pin.
+    expect(screen.getByRole('link', { name: /Broken street light/ })).toHaveAttribute(
+      'href',
+      `/reports/${id}`,
+    )
+    expect(screen.getByRole('link', { name: /No location/ })).toBeInTheDocument()
+    expect(container.querySelector('.leaflet-container')).toBeNull()
+  })
+
+  it('keeps the filters working in the list', async () => {
+    const user = userEvent.setup()
+    setOnLine(false)
+    await createReport(light)
+    await createReport(bin)
+    const { container } = renderMap()
+    await screen.findByTitle(/Broken street light/)
+    failTile(container)
+    await screen.findByRole('link', { name: /Overflowing bin/ })
+
+    await user.click(screen.getByRole('button', { name: 'Lighting' }))
+
+    await waitFor(() =>
+      expect(screen.queryByRole('link', { name: /Overflowing bin/ })).not.toBeInTheDocument(),
+    )
+    expect(screen.getByRole('link', { name: /Broken street light/ })).toBeInTheDocument()
+  })
+
+  it('brings the map back when the connection returns', async () => {
+    setOnLine(false)
+    await createReport(light)
+    const { container } = renderMap()
+    await screen.findByTitle(/Broken street light/)
+    failTile(container)
+    await screen.findByText('Map unavailable offline — showing list')
+
+    setOnLine(true)
+    act(() => window.dispatchEvent(new Event('online')))
+
+    expect(await screen.findByTitle(/Broken street light/)).toBeInTheDocument()
+    expect(screen.queryByText(/Map unavailable offline/)).not.toBeInTheDocument()
+  })
+
+  it('keeps the map when a tile fails while online', async () => {
+    await createReport(light)
+    const { container } = renderMap()
+    await screen.findByTitle(/Broken street light/)
+
+    failTile(container)
+
+    expect(screen.queryByText(/Map unavailable offline/)).not.toBeInTheDocument()
+    expect(container.querySelector('.leaflet-container')).not.toBeNull()
+  })
+
+  it('keeps the map offline when some tiles could be shown', async () => {
+    setOnLine(false)
+    await createReport(light)
+    const { container } = renderMap()
+    await screen.findByTitle(/Broken street light/)
+
+    // One tile comes from the cache, another one fails.
+    fireEvent.load(container.querySelector('img.leaflet-tile'))
+    failTile(container)
+
+    expect(screen.queryByText(/Map unavailable offline/)).not.toBeInTheDocument()
+    expect(container.querySelector('.leaflet-container')).not.toBeNull()
   })
 })
