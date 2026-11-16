@@ -43,7 +43,7 @@ export default function CameraIntro({ onOpenCamera, onUseFilePicker }) {
           Open camera
         </button>
         <button type="button" className={controls.button} onClick={onUseFilePicker}>
-          Choose a photo instead
+          Upload a photo instead
         </button>
       </div>
     </div>

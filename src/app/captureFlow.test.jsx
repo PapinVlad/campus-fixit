@@ -116,7 +116,7 @@ describe('Capture flow', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
   })
 
-  it('shows fix steps instead of "Try again" when the camera is blocked', async () => {
+  it('offers "Allow camera" and "Upload a photo instead" when the camera is blocked', async () => {
     const user = userEvent.setup()
     mockPermissions({ camera: 'denied' })
     mockCamera(vi.fn().mockRejectedValue(cameraDenied()))
@@ -127,29 +127,38 @@ describe('Capture flow', () => {
     expect(
       await screen.findByRole('heading', { name: 'Camera access is blocked' }),
     ).toBeInTheDocument()
-    expect(screen.getByText(/set Camera to Allow/)).toBeInTheDocument()
-    // The browser would refuse without asking, so the button is not offered.
+    expect(screen.getByText(/Allow the camera in the site settings/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Allow camera' })).toBeInTheDocument()
+    // The browser would refuse without asking, so "Try again" is not offered.
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Choose a photo instead' }))
+    await user.click(screen.getByRole('button', { name: 'Upload a photo instead' }))
 
     expect(screen.getByLabelText('Category')).toBeInTheDocument()
-    expect(screen.getByText('Add photo')).toBeInTheDocument()
+    expect(screen.getByLabelText('Upload a photo from your device')).toBeInTheDocument()
   })
 
-  it('opens the camera by itself once a blocked camera is allowed in the settings', async () => {
+  it('shows the site-settings steps and starts the camera once it is allowed', async () => {
     const user = userEvent.setup()
     const permissions = mockPermissions({ camera: 'denied' })
     const getUserMedia = vi.fn().mockRejectedValue(cameraDenied())
     mockCamera(getUserMedia)
     renderCapture()
     await user.click(screen.getByRole('button', { name: 'Open camera' }))
-    await screen.findByRole('heading', { name: 'Camera access is blocked' })
 
+    await user.click(await screen.findByRole('button', { name: 'Allow camera' }))
+
+    const sheet = screen.getByRole('dialog', { name: 'Allow camera' })
+    expect(within(sheet).getByText(/icon to the left of the address bar/)).toBeInTheDocument()
+    expect(within(sheet).getByText('Tap Permissions, then Camera.')).toBeInTheDocument()
+    expect(within(sheet).getByText(/cannot open the settings for you/)).toBeInTheDocument()
+
+    // The user allows the camera in the site settings: no click is needed here.
     getUserMedia.mockResolvedValue(fakeStream())
     act(() => permissions.change('camera', 'granted'))
 
     expect(await screen.findByRole('button', { name: 'Take photo' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Allow camera' })).not.toBeInTheDocument()
   })
 
   it('explains a blocked location in the form and recovers when it is allowed', async () => {
@@ -159,12 +168,16 @@ describe('Capture flow', () => {
     mockGeolocation(getCurrentPosition)
     mockCamera(vi.fn())
     renderCapture()
-    await user.click(screen.getByRole('button', { name: 'Choose a photo instead' }))
+    await user.click(screen.getByRole('button', { name: 'Upload a photo instead' }))
 
     await user.click(screen.getByRole('button', { name: 'Add my location' }))
 
-    expect(await screen.findByText(/set Location to Allow/)).toBeInTheDocument()
+    expect(await screen.findByText(/Location is blocked for this site/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Allow location' }))
+    const sheet = screen.getByRole('dialog', { name: 'Allow location' })
+    expect(within(sheet).getByText('Tap Permissions, then Location.')).toBeInTheDocument()
 
     // The user allows location in the site settings: no click is needed here.
     getCurrentPosition.mockImplementation((onSuccess) =>
@@ -181,7 +194,7 @@ describe('Capture flow', () => {
     mockGeolocation(getCurrentPosition)
     mockCamera(vi.fn())
     renderCapture()
-    await user.click(screen.getByRole('button', { name: 'Choose a photo instead' }))
+    await user.click(screen.getByRole('button', { name: 'Upload a photo instead' }))
     await user.click(screen.getByRole('button', { name: 'Add my location' }))
     expect(await screen.findByText(/turn on Location/)).toBeInTheDocument()
 
@@ -198,7 +211,7 @@ describe('Capture flow', () => {
     mockCamera(vi.fn())
     renderCapture()
 
-    await user.click(screen.getByRole('button', { name: 'Choose a photo instead' }))
+    await user.click(screen.getByRole('button', { name: 'Upload a photo instead' }))
     await user.selectOptions(screen.getByLabelText('Category'), 'litter')
     await user.type(screen.getByLabelText('Title'), 'Overflowing bin')
     await user.click(screen.getByRole('button', { name: 'Save report' }))
@@ -219,7 +232,7 @@ describe('Adding a photo to an existing report', () => {
     await user.clear(title)
     await user.type(title, 'Street light flickering')
 
-    await user.click(screen.getByRole('button', { name: 'Add photo' }))
+    await user.click(screen.getByRole('button', { name: 'Take photo' }))
 
     const camera = screen.getByRole('dialog', { name: 'Evidence photo' })
     await user.click(within(camera).getByRole('button', { name: 'Open camera' }))
@@ -238,8 +251,8 @@ describe('Adding a photo to an existing report', () => {
     const id = await createReport({ title: 'Broken street light', category: 'lighting' })
     renderAt(`/reports/${id}/edit`)
 
-    await user.click(await screen.findByRole('button', { name: 'Add photo' }))
-    await user.click(screen.getByRole('button', { name: 'Choose a photo instead' }))
+    await user.click(await screen.findByRole('button', { name: 'Take photo' }))
+    await user.click(screen.getByRole('button', { name: 'Upload a photo instead' }))
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(openPicker).toHaveBeenCalled()
@@ -253,8 +266,8 @@ describe('Adding a photo to an existing report', () => {
     await screen.findByLabelText('Title')
 
     // A <label> for the hidden file input, not a button that opens the camera.
-    expect(screen.queryByRole('button', { name: 'Add photo' })).not.toBeInTheDocument()
-    expect(screen.getByLabelText('Add photo')).toHaveAttribute('type', 'file')
+    expect(screen.queryByRole('button', { name: 'Take photo' })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Upload a photo from your device')).toHaveAttribute('type', 'file')
   })
 
   it('opens the evidence camera from the detail screen', async () => {

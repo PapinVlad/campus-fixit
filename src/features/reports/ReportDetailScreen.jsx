@@ -24,8 +24,16 @@ function describePhoto(photo) {
   const parts = []
   if (photo.heading != null) parts.push(formatHeading(photo.heading))
   if (photo.tilt != null) parts.push(formatTilt(photo.tilt))
-  if (photo.accuracy != null) parts.push(`±${Math.round(photo.accuracy)} m`)
-  return parts.length > 0 ? parts.join(' · ') : 'No location or direction recorded'
+  if (photo.heading == null && photo.tilt == null) {
+    // Only the live camera reads the compass; an uploaded file has no direction.
+    parts.push(
+      photo.source === 'upload'
+        ? 'Direction not recorded (uploaded photo)'
+        : 'Direction not recorded',
+    )
+  }
+  parts.push(photo.accuracy != null ? `±${Math.round(photo.accuracy)} m` : 'no location')
+  return parts.join(' · ')
 }
 
 export default function ReportDetailScreen() {

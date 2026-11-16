@@ -1,25 +1,21 @@
+import { useState } from 'react'
 import { describeCameraProblem } from '../../lib/permissionProblems.js'
 import controls from '../../styles/controls.module.css'
+import PermissionGuide from './PermissionGuide.jsx'
 import styles from './CameraProblem.module.css'
 
 // Shown instead of the picture when the camera did not start.
-// "Try again" is hidden when the permission is blocked: the browser would
-// refuse without asking. The camera then starts by itself once it is allowed.
+// Blocked permission ("Never allow"): the browser would refuse without asking,
+// so instead of "Try again" there is "Allow camera", which opens the steps for
+// the site settings. The camera then starts by itself once it is allowed.
 export default function CameraProblem({ status, permission, onRetry, onUseFilePicker }) {
+  const [guideOpen, setGuideOpen] = useState(false)
   const problem = describeCameraProblem(status, permission)
 
   return (
     <div className={styles.problem} role="alert">
       <h2 className={styles.title}>{problem.title}</h2>
       <p>{problem.text}</p>
-      {problem.steps && (
-        <ol className={styles.steps}>
-          {problem.steps.map((step) => (
-            <li key={step}>{step}</li>
-          ))}
-        </ol>
-      )}
-      {problem.hint && <p className={styles.hint}>{problem.hint}</p>}
 
       <div className={styles.actions}>
         {problem.canRetry && (
@@ -27,10 +23,23 @@ export default function CameraProblem({ status, permission, onRetry, onUseFilePi
             Try again
           </button>
         )}
+        {problem.guide && (
+          <button type="button" className={controls.primary} onClick={() => setGuideOpen(true)}>
+            {problem.guide.buttonLabel}
+          </button>
+        )}
         <button type="button" className={controls.button} onClick={onUseFilePicker}>
-          Choose a photo instead
+          Upload a photo instead
         </button>
       </div>
+
+      {problem.guide && (
+        <PermissionGuide
+          open={guideOpen}
+          guide={problem.guide}
+          onClose={() => setGuideOpen(false)}
+        />
+      )}
     </div>
   )
 }

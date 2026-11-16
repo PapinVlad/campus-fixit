@@ -255,13 +255,29 @@ describe('photos', () => {
     expect(photo).toMatchObject(evidence)
   })
 
-  it('stores null for a photo picked from the gallery', async () => {
+  it('stores an uploaded photo without a direction', async () => {
     const id = await createReport(brokenLight)
 
-    await addPhoto(id, fakePhoto())
+    await addPhoto(id, { ...fakePhoto(), source: 'upload' })
 
     const [photo] = await getPhotosForReport(id)
-    expect(photo).toMatchObject({ lat: null, lng: null, accuracy: null, heading: null, tilt: null })
+    expect(photo).toMatchObject({
+      source: 'upload',
+      lat: null,
+      lng: null,
+      accuracy: null,
+      heading: null,
+      tilt: null,
+    })
+  })
+
+  it('records that a photo came from the evidence camera', async () => {
+    const id = await createReport(brokenLight)
+
+    await addPhoto(id, { ...fakePhoto(), ...evidence, source: 'camera' })
+
+    const [photo] = await getPhotosForReport(id)
+    expect(photo.source).toBe('camera')
   })
 
   it('deletes a single photo', async () => {

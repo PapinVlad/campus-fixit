@@ -1,8 +1,10 @@
-import { Camera, X } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { Camera, Upload, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import BlobImage from '../../components/BlobImage.jsx'
 import { isCameraSupported } from '../../hooks/useCamera.js'
+import { usePermissionState } from '../../hooks/usePermissionState.js'
+import { getCurrentLocation } from '../../lib/location.js'
 import EvidenceCamera from '../camera/EvidenceCamera.jsx'
 import { preparePhoto } from '../../lib/compressImage.js'
 import controls from '../../styles/controls.module.css'
@@ -32,33 +34,58 @@ export default function ReportForm({
   const [title, setTitle] = useState(initialValues.title)
   const [description, setDescription] = useState(initialValues.description)
   const [category, setCategory] = useState(initialValues.category)
-  // Photos not saved yet, already compressed: { key, blob, thumb }.
-  // A camera photo also carries heading, tilt and createdAt.
+  // Photos not saved yet, already compressed: { key, blob, thumb, source }.
+  // A camera photo also carries location, heading, tilt and createdAt;
+  // an uploaded one carries a location only if location is allowed.
   const [newPhotos, setNewPhotos] = useState(() =>
     initialPhotos.map((photo) => ({ key: crypto.randomUUID(), ...photo })),
   )
   // Saved photos the user removed. They are only deleted on Save.
   const [removedPhotoIds, setRemovedPhotoIds] = useState([])
   const [errors, setErrors] = useState({})
-  const [photoStatus, setPhotoStatus] = useState('idle') // idle | processing | error
+  const [photoStatus, setPhotoStatus] = useState('idle') // idle | processing | error | cancelled
+  const locationPermission = usePermissionState('geolocation')
   const [saveStatus, setSaveStatus] = useState('idle') // idle | saving | error
   // The evidence camera opens on top of the form; the form stays mounted,
   // so what the user has typed is still there afterwards.
   const [cameraOpen, setCameraOpen] = useState(false)
   const fileInputRef = useRef(null)
 
+  // The file input fires "cancel" when the picker is closed without a file.
+  // React's onCancel prop is only wired up for <dialog>, so listen directly.
+  useEffect(() => {
+    const input = fileInputRef.current
+    function handleCancel() {
+      setPhotoStatus('cancelled')
+    }
+    input.addEventListener('cancel', handleCancel)
+    return () => input.removeEventListener('cancel', handleCancel)
+  }, [])
+
   const keptPhotos = existingPhotos.filter((photo) => !removedPhotoIds.includes(photo.id))
 
+  // An uploaded photo: a file the user chose in the system picker.
   async function handleFileChange(event) {
     const file = event.target.files[0]
     // Clear the input so the same file can be picked again.
     event.target.value = ''
-    if (!file) return
+    if (!file) {
+      // Older browsers report a closed picker as a change with no file.
+      setPhotoStatus('cancelled')
+      return
+    }
 
     setPhotoStatus('processing')
     try {
-      const photo = await preparePhoto(file)
-      setNewPhotos((photos) => [...photos, { key: crypto.randomUUID(), ...photo }])
+      const { blob, thumb } = await preparePhoto(file)
+      // Attach the current position, but only when location is already
+      // allowed: picking a file must never cause a permission prompt.
+      // The compass and tilt belong to the live camera, so they stay null.
+      const location = locationPermission === 'granted' ? await getCurrentLocation() : null
+      setNewPhotos((photos) => [
+        ...photos,
+        { key: crypto.randomUUID(), blob, thumb, source: 'upload', ...location },
+      ])
       setPhotoStatus('idle')
     } catch {
       setPhotoStatus('error')
@@ -68,10 +95,11 @@ export default function ReportForm({
   // A photo from the evidence camera: it carries its own location and direction.
   function handleCameraPhoto(photo) {
     setNewPhotos((photos) => [...photos, { key: crypto.randomUUID(), ...photo }])
+    setPhotoStatus('idle')
     setCameraOpen(false)
   }
 
-  // "Choose a photo instead" in the camera: close it and open the file picker.
+  // "Upload a photo instead" in the camera: close it and open the file picker.
   // This runs inside the click, which browsers require for opening a picker.
   function handleUseFilePicker() {
     setCameraOpen(false)
@@ -198,34 +226,45 @@ export default function ReportForm({
           </ul>
         )}
 
-        {/* The fallback: a file picker. capture="environment" opens the phone's
-            own camera app; on desktop it is ignored. A photo picked this way
-            has no location or direction. */}
-        <input
-          ref={fileInputRef}
-          id="report-form-photo"
-          type="file"
-          accept="image/*"
-          capture="environment"
-          className={`visually-hidden ${styles.fileInput}`}
-          onChange={handleFileChange}
-          disabled={photoStatus === 'processing'}
-        />
-        {isCameraSupported() ? (
-          <button
-            type="button"
-            className={`${controls.button} ${styles.fileLabel}`}
-            onClick={() => setCameraOpen(true)}
+        <div className={styles.photoActions}>
+          {isCameraSupported() && (
+            <button
+              type="button"
+              className={controls.button}
+              onClick={() => setCameraOpen(true)}
+              disabled={photoStatus === 'processing'}
+            >
+              <Camera aria-hidden="true" size={20} />
+              Take photo
+            </button>
+          )}
+
+          {/* The fallback when the camera is blocked or missing: the system
+              file picker (gallery / files; the user may also pick the system
+              camera app there). No `capture` attribute, so it does not jump
+              straight into a camera.
+              This does not get around a denied camera permission: the picker
+              belongs to the operating system and hands the page one file the
+              user chose. The page never gets camera access or a live picture. */}
+          <input
+            ref={fileInputRef}
+            id="report-form-photo"
+            type="file"
+            accept="image/*"
+            className={`visually-hidden ${styles.fileInput}`}
+            onChange={handleFileChange}
             disabled={photoStatus === 'processing'}
-          >
-            <Camera aria-hidden="true" size={20} />
-            {photoStatus === 'processing' ? 'Processing photo…' : 'Add photo'}
-          </button>
-        ) : (
+          />
           <label htmlFor="report-form-photo" className={`${controls.button} ${styles.fileLabel}`}>
-            <Camera aria-hidden="true" size={20} />
-            {photoStatus === 'processing' ? 'Processing photo…' : 'Add photo'}
+            <Upload aria-hidden="true" size={20} />
+            {photoStatus === 'processing' ? 'Processing photo…' : 'Upload a photo from your device'}
           </label>
+        </div>
+
+        {photoStatus === 'cancelled' && (
+          <p className={styles.note} role="status">
+            No photo added. You can still save the report without a photo.
+          </p>
         )}
 
         {photoStatus === 'error' && (

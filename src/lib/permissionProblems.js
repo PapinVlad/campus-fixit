@@ -1,20 +1,24 @@
 // Turns a hook status + the stored browser permission into the message the
 // user needs. Pure functions: no React, easy to test.
 //
-// The key rule: once a permission is 'denied', Chrome does not show its
-// prompt again, so a "Try again" button would do nothing (canRetry: false).
-// The user has to change the site setting; the hooks then continue by themselves.
+// The key rule: once the user picks "Never allow", the permission is 'denied'
+// and the browser does not show its prompt again. A web page cannot bring the
+// prompt back and cannot open the browser settings, so "Try again" would do
+// nothing (canRetry: false). Instead the problem carries a `guide`: the steps
+// the user follows in the site settings (shown by PermissionGuide). The hooks
+// listen for the change and continue by themselves.
 
-function siteSettingSteps(permissionLabel) {
-  return [
-    'Tap the icon to the left of the address bar (a lock or two sliders).',
-    `Open Permissions and set ${permissionLabel} to Allow.`,
-    'Come back to this screen. It continues by itself.',
-  ]
-}
-
-function appSettingHint(permissionLabel) {
-  return `Installed app: Android Settings → Apps → Campus FixIt → Permissions → ${permissionLabel}.`
+function siteSettingGuide(permissionLabel) {
+  return {
+    permissionLabel,
+    buttonLabel: `Allow ${permissionLabel.toLowerCase()}`,
+    steps: [
+      'Tap the icon to the left of the address bar (a lock or two sliders).',
+      `Tap Permissions, then ${permissionLabel}.`,
+      'Choose Allow and come back to this screen.',
+    ],
+    hint: `Installed app: Android Settings → Apps → Campus FixIt → Permissions → ${permissionLabel}.`,
+  }
 }
 
 // status: from useGeolocation. permission: from usePermissionState.
@@ -35,10 +39,9 @@ export function describeLocationProblem(status, permission) {
 
   if (permission === 'denied') {
     return {
-      text: 'Location is blocked for this site. The browser will not ask again, so allow it yourself:',
-      steps: siteSettingSteps('Location'),
-      hint: appSettingHint('Location'),
+      text: 'Location is blocked for this site and the browser will not ask again.',
       canRetry: false,
+      guide: siteSettingGuide('Location'),
     }
   }
 
@@ -77,10 +80,9 @@ export function describeCameraProblem(status, permission) {
   if (permission === 'denied') {
     return {
       title: 'Camera access is blocked',
-      text: 'The browser will not ask again, so allow the camera yourself:',
-      steps: siteSettingSteps('Camera'),
-      hint: appSettingHint('Camera'),
+      text: 'The browser will not ask again. Allow the camera in the site settings, or upload a photo instead.',
       canRetry: false,
+      guide: siteSettingGuide('Camera'),
     }
   }
 

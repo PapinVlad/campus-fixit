@@ -5,13 +5,15 @@ import { db } from './db.js'
 
 // Every photo keeps where and in which direction it was taken, because photos
 // of one report can be taken from different spots. The values come from the
-// evidence camera; a photo picked from the gallery has none (null).
+// evidence camera. An uploaded photo (source 'upload') has no direction, and
+// a location only if location was allowed at the moment of the upload.
 function buildPhotoRecord(
   reportId,
   {
     blob,
     thumb,
     kind = 'before',
+    source = 'upload', // 'camera' | 'upload'
     createdAt = Date.now(),
     lat = null,
     lng = null,
@@ -20,7 +22,7 @@ function buildPhotoRecord(
     tilt = null,
   },
 ) {
-  return { reportId, kind, blob, thumb, createdAt, lat, lng, accuracy, heading, tilt }
+  return { reportId, kind, source, blob, thumb, createdAt, lat, lng, accuracy, heading, tilt }
 }
 
 // Saves a report together with its photos. One transaction: if a photo

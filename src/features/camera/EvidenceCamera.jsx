@@ -22,7 +22,8 @@ const TITLES = {
 // → camera (viewfinder + HUD) → review (retake / use photo).
 //
 // onPhoto(photo)    – the user accepted a photo:
-//                     { blob, thumb, createdAt, lat, lng, accuracy, heading, tilt }
+//                     { blob, thumb, source: 'camera', createdAt,
+//                       lat, lng, accuracy, heading, tilt }
 // onUseFilePicker() – the user prefers (or needs) to pick a file instead
 // onClose()         – the user closed the camera without a photo
 export default function EvidenceCamera({ onPhoto, onUseFilePicker, onClose }) {
@@ -88,6 +89,7 @@ export default function EvidenceCamera({ onPhoto, onUseFilePicker, onClose }) {
       onPhoto({
         blob,
         thumb,
+        source: 'camera',
         createdAt: shot.capturedAt,
         ...location,
         heading: shot.heading,

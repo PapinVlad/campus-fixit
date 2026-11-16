@@ -26,6 +26,14 @@ export default function CaptureScreen() {
     setStep('form')
   }
 
+  // The user uploads a photo instead of using the camera. If location is
+  // already allowed, fetch it now for the report (no prompt appears);
+  // otherwise the summary offers the "Add my location" button.
+  function handleUseFilePicker() {
+    if (geolocation.permission === 'granted') geolocation.request()
+    setStep('form')
+  }
+
   const hasPhotoLocation = photo !== null && photo.lat !== null
   const metadata = {
     lat: hasPhotoLocation ? photo.lat : (geolocation.coords?.lat ?? null),
@@ -45,7 +53,7 @@ export default function CaptureScreen() {
     return (
       <EvidenceCamera
         onPhoto={handlePhoto}
-        onUseFilePicker={() => setStep('form')}
+        onUseFilePicker={handleUseFilePicker}
         onClose={() => navigate('/')}
       />
     )

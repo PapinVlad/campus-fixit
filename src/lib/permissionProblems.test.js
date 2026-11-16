@@ -12,15 +12,18 @@ describe('describeLocationProblem', () => {
       const problem = describeLocationProblem('denied', permission)
 
       expect(problem.canRetry).toBe(true)
-      expect(problem.steps).toBeUndefined()
+      expect(problem.guide).toBeUndefined()
     },
   )
 
-  it('gives site-setting steps and no "Try again" when the permission is blocked', () => {
+  it('gives a site-settings guide and no "Try again" when the permission is blocked', () => {
     const problem = describeLocationProblem('denied', 'denied')
 
     expect(problem.canRetry).toBe(false)
-    expect(problem.steps.join(' ')).toMatch(/set Location to Allow/)
+    expect(problem.text).toMatch(/will not ask again/)
+    expect(problem.guide.buttonLabel).toBe('Allow location')
+    expect(problem.guide.steps).toHaveLength(3)
+    expect(problem.guide.steps[1]).toBe('Tap Permissions, then Location.')
   })
 
   it('points at the Android app permission when the site is allowed but Chrome is not', () => {
@@ -54,11 +57,12 @@ describe('describeCameraProblem', () => {
     },
   )
 
-  it('gives site-setting steps and no "Try again" when the permission is blocked', () => {
+  it('gives a site-settings guide and no "Try again" when the permission is blocked', () => {
     const problem = describeCameraProblem('denied', 'denied')
 
     expect(problem.canRetry).toBe(false)
-    expect(problem.steps.join(' ')).toMatch(/set Camera to Allow/)
+    expect(problem.guide.buttonLabel).toBe('Allow camera')
+    expect(problem.guide.steps[1]).toBe('Tap Permissions, then Camera.')
   })
 
   it('points at the Android app permission when the site is allowed but Chrome is not', () => {
