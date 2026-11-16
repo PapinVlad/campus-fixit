@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { isStandalone } from '../../lib/displayMode.js'
 import { describeCameraProblem } from '../../lib/permissionProblems.js'
 import controls from '../../styles/controls.module.css'
 import PermissionGuide from './PermissionGuide.jsx'
@@ -10,7 +11,7 @@ import styles from './CameraProblem.module.css'
 // the site settings. The camera then starts by itself once it is allowed.
 export default function CameraProblem({ status, permission, onRetry, onUseFilePicker }) {
   const [guideOpen, setGuideOpen] = useState(false)
-  const problem = describeCameraProblem(status, permission)
+  const problem = describeCameraProblem(status, permission, { standalone: isStandalone() })
 
   return (
     <div className={styles.problem} role="alert">

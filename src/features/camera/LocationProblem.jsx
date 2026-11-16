@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { isStandalone } from '../../lib/displayMode.js'
 import { describeLocationProblem } from '../../lib/permissionProblems.js'
 import controls from '../../styles/controls.module.css'
 import PermissionGuide from './PermissionGuide.jsx'
@@ -11,7 +12,7 @@ import styles from './LocationProblem.module.css'
 // arrives by itself once it is allowed.
 export default function LocationProblem({ status, permission, onRetry }) {
   const [guideOpen, setGuideOpen] = useState(false)
-  const problem = describeLocationProblem(status, permission)
+  const problem = describeLocationProblem(status, permission, { standalone: isStandalone() })
   if (!problem) return null
 
   return (

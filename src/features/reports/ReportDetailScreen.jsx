@@ -89,7 +89,7 @@ export default function ReportDetailScreen() {
       {isCameraSupported() ? (
         <button type="button" className={controls.button} onClick={() => setCameraOpen(true)}>
           <Camera aria-hidden="true" size={18} />
-          Add photo
+          Take photo
         </button>
       ) : (
         <Link to={editPath} className={controls.button}>

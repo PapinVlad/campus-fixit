@@ -7,23 +7,51 @@
 // nothing (canRetry: false). Instead the problem carries a `guide`: the steps
 // the user follows in the site settings (shown by PermissionGuide). The hooks
 // listen for the change and continue by themselves.
+//
+// The steps depend on where the app runs (`standalone`, from lib/displayMode.js):
+// - browser tab: the site settings open from the icon by the address bar;
+// - installed app: there is no address bar, and Android's own "App
+//   permissions" screen for the app lists only Notifications. Camera and
+//   location are kept in Chrome's site settings, so the user goes there.
 
-function siteSettingGuide(permissionLabel) {
-  return {
+function siteSettingGuide(permissionLabel, standalone) {
+  const name = permissionLabel.toLowerCase()
+
+  const guide = {
     permissionLabel,
-    buttonLabel: `Allow ${permissionLabel.toLowerCase()}`,
+    standalone,
+    buttonLabel: `Allow ${name}`,
+    // Android can also block Chrome itself, whatever the site setting says.
+    stillBlocked: `If it's still blocked: Android Settings → Apps → Chrome → Permissions → allow ${permissionLabel}.`,
+  }
+
+  if (standalone) {
+    return {
+      ...guide,
+      intro: `The installed app has no address bar, and its Android permissions screen does not list the ${name}. The setting is kept in Chrome.`,
+      steps: [
+        'Open Chrome.',
+        `Tap ⋮, then Settings → Site settings → ${permissionLabel}.`,
+        'Find this site under Blocked, tap it and choose Allow.',
+        'Return to this app.',
+      ],
+    }
+  }
+
+  return {
+    ...guide,
+    intro: 'You chose not to allow it, so the browser will not ask again, and this page cannot open the settings for you.',
     steps: [
       'Tap the icon to the left of the address bar (a lock or two sliders).',
       `Tap Permissions, then ${permissionLabel}.`,
       'Choose Allow and come back to this screen.',
     ],
-    hint: `Installed app: Android Settings → Apps → Campus FixIt → Permissions → ${permissionLabel}.`,
   }
 }
 
 // status: from useGeolocation. permission: from usePermissionState.
-// Returns null when there is nothing wrong.
-export function describeLocationProblem(status, permission) {
+// standalone: true inside the installed app. Returns null when there is nothing wrong.
+export function describeLocationProblem(status, permission, { standalone = false } = {}) {
   if (status === 'unavailable') {
     return {
       text: 'Location is switched off or has no signal. Swipe down from the top of the screen, turn on Location, then try again.',
@@ -41,7 +69,7 @@ export function describeLocationProblem(status, permission) {
     return {
       text: 'Location is blocked for this site and the browser will not ask again.',
       canRetry: false,
-      guide: siteSettingGuide('Location'),
+      guide: siteSettingGuide('Location', standalone),
     }
   }
 
@@ -58,7 +86,8 @@ export function describeLocationProblem(status, permission) {
 }
 
 // status: from useCamera. permission: from usePermissionState.
-export function describeCameraProblem(status, permission) {
+// standalone: true inside the installed app.
+export function describeCameraProblem(status, permission, { standalone = false } = {}) {
   if (status === 'unavailable') {
     return {
       title: 'No camera found',
@@ -80,9 +109,9 @@ export function describeCameraProblem(status, permission) {
   if (permission === 'denied') {
     return {
       title: 'Camera access is blocked',
-      text: 'The browser will not ask again. Allow the camera in the site settings, or upload a photo instead.',
+      text: "The browser will not ask again. Allow the camera in Chrome's site settings, or upload a photo instead.",
       canRetry: false,
-      guide: siteSettingGuide('Camera'),
+      guide: siteSettingGuide('Camera', standalone),
     }
   }
 

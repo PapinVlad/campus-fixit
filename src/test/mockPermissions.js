@@ -3,6 +3,7 @@ import { vi } from 'vitest'
 // A stand-in for navigator.permissions that the test controls.
 //   const permissions = mockPermissions({ geolocation: 'denied' })
 //   permissions.change('geolocation', 'granted')   // fires the "change" event
+//   permissions.changeSilently('camera', 'granted') // changes it without the event
 // A name that is not listed is rejected, like a browser that does not know it.
 export function mockPermissions(states) {
   const statuses = {}
@@ -21,6 +22,10 @@ export function mockPermissions(states) {
     change(name, state) {
       statuses[name].state = state
       statuses[name].dispatchEvent(new Event('change'))
+    },
+    // The setting changed while the app was in the background: no event.
+    changeSilently(name, state) {
+      statuses[name].state = state
     },
   }
 }

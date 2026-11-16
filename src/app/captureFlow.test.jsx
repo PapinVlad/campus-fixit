@@ -54,6 +54,7 @@ afterEach(() => {
   delete navigator.mediaDevices
   delete navigator.geolocation
   removeMockPermissions()
+  delete window.matchMedia
 })
 
 describe('Capture flow', () => {
@@ -127,7 +128,7 @@ describe('Capture flow', () => {
     expect(
       await screen.findByRole('heading', { name: 'Camera access is blocked' }),
     ).toBeInTheDocument()
-    expect(screen.getByText(/Allow the camera in the site settings/)).toBeInTheDocument()
+    expect(screen.getByText(/Allow the camera in Chrome's site settings/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Allow camera' })).toBeInTheDocument()
     // The browser would refuse without asking, so "Try again" is not offered.
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
@@ -159,6 +160,29 @@ describe('Capture flow', () => {
 
     expect(await screen.findByRole('button', { name: 'Take photo' })).toBeInTheDocument()
     expect(screen.queryByRole('dialog', { name: 'Allow camera' })).not.toBeInTheDocument()
+  })
+
+  it('shows the Chrome site-settings steps inside the installed app', async () => {
+    const user = userEvent.setup()
+    // The installed PWA: its own window, no address bar.
+    window.matchMedia = vi.fn((query) => ({ matches: query === '(display-mode: standalone)' }))
+    mockPermissions({ camera: 'denied' })
+    mockCamera(vi.fn().mockRejectedValue(cameraDenied()))
+    renderCapture()
+    await user.click(screen.getByRole('button', { name: 'Open camera' }))
+
+    await user.click(await screen.findByRole('button', { name: 'Allow camera' }))
+
+    const sheet = screen.getByRole('dialog', { name: 'Allow camera' })
+    expect(within(sheet).getByText(/installed app has no address bar/)).toBeInTheDocument()
+    expect(within(sheet).getByText('Open Chrome.')).toBeInTheDocument()
+    expect(
+      within(sheet).getByText('Tap ⋮, then Settings → Site settings → Camera.'),
+    ).toBeInTheDocument()
+    expect(within(sheet).getByText(/Find this site under Blocked/)).toBeInTheDocument()
+    expect(within(sheet).getByText(/Apps → Chrome → Permissions → allow Camera/)).toBeInTheDocument()
+    // The browser-tab step would be impossible to follow here.
+    expect(within(sheet).queryByText(/icon to the left of the address bar/)).not.toBeInTheDocument()
   })
 
   it('explains a blocked location in the form and recovers when it is allowed', async () => {
@@ -276,7 +300,7 @@ describe('Adding a photo to an existing report', () => {
     const id = await createReport({ title: 'Broken street light', category: 'lighting' })
     renderAt(`/reports/${id}`)
 
-    await user.click(await screen.findByRole('button', { name: 'Add photo' }))
+    await user.click(await screen.findByRole('button', { name: 'Take photo' }))
 
     expect(screen.getByRole('dialog', { name: 'Evidence photo' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Open camera' })).toBeInTheDocument()

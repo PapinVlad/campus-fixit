@@ -22,11 +22,33 @@ export function usePermissionState(name, onGranted) {
     if (!navigator.permissions?.query) return undefined
 
     let permissionStatus = null
+    let lastState = null
     let cancelled = false
 
+    // Stores a new state; tells the caller when it has become 'granted'.
+    function apply(newState) {
+      if (newState === lastState) return
+      lastState = newState
+      setState(newState)
+      if (newState === 'granted') onGrantedRef.current?.()
+    }
+
+    // The browser reports a change made in the site settings.
     function handleChange() {
-      setState(permissionStatus.state)
-      if (permissionStatus.state === 'granted') onGrantedRef.current?.()
+      apply(permissionStatus.state)
+    }
+
+    // In the installed app the user has to leave for Chrome's settings and
+    // come back. Ask again on return, in case the change event was missed
+    // while the app was in the background.
+    function handleVisibilityChange() {
+      if (document.visibilityState !== 'visible') return
+      navigator.permissions
+        .query({ name })
+        .then((result) => {
+          if (!cancelled) apply(result.state)
+        })
+        .catch(() => {})
     }
 
     navigator.permissions
@@ -34,8 +56,10 @@ export function usePermissionState(name, onGranted) {
       .then((result) => {
         if (cancelled) return
         permissionStatus = result
+        lastState = result.state
         setState(result.state)
         result.addEventListener('change', handleChange)
+        document.addEventListener('visibilitychange', handleVisibilityChange)
       })
       .catch(() => {
         // The browser does not know this permission name: stay 'unknown'.
@@ -44,6 +68,7 @@ export function usePermissionState(name, onGranted) {
     return () => {
       cancelled = true
       permissionStatus?.removeEventListener('change', handleChange)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
     }
   }, [name])
 

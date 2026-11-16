@@ -26,6 +26,29 @@ describe('describeLocationProblem', () => {
     expect(problem.guide.steps[1]).toBe('Tap Permissions, then Location.')
   })
 
+  it('sends the user to the address bar in a browser tab', () => {
+    const { guide } = describeLocationProblem('denied', 'denied', { standalone: false })
+
+    expect(guide.standalone).toBe(false)
+    expect(guide.steps[0]).toMatch(/address bar/)
+    expect(guide.stillBlocked).toMatch(/Apps → Chrome → Permissions → allow Location/)
+  })
+
+  it('sends the user to Chrome site settings inside the installed app', () => {
+    const { guide } = describeLocationProblem('denied', 'denied', { standalone: true })
+
+    expect(guide.standalone).toBe(true)
+    expect(guide.intro).toMatch(/installed app has no address bar/)
+    expect(guide.steps).toEqual([
+      'Open Chrome.',
+      'Tap ⋮, then Settings → Site settings → Location.',
+      'Find this site under Blocked, tap it and choose Allow.',
+      'Return to this app.',
+    ])
+    expect(guide.steps.join(' ')).not.toMatch(/address bar/)
+    expect(guide.stillBlocked).toMatch(/Apps → Chrome → Permissions → allow Location/)
+  })
+
   it('points at the Android app permission when the site is allowed but Chrome is not', () => {
     const problem = describeLocationProblem('denied', 'granted')
 
@@ -63,6 +86,24 @@ describe('describeCameraProblem', () => {
     expect(problem.canRetry).toBe(false)
     expect(problem.guide.buttonLabel).toBe('Allow camera')
     expect(problem.guide.steps[1]).toBe('Tap Permissions, then Camera.')
+  })
+
+  it('sends the user to Chrome site settings inside the installed app', () => {
+    const { guide } = describeCameraProblem('denied', 'denied', { standalone: true })
+
+    expect(guide.intro).toMatch(/does not list the camera/)
+    expect(guide.steps[1]).toBe('Tap ⋮, then Settings → Site settings → Camera.')
+    expect(guide.steps[2]).toMatch(/under Blocked/)
+    expect(guide.steps.join(' ')).not.toMatch(/address bar/)
+    expect(guide.stillBlocked).toMatch(/Apps → Chrome → Permissions → allow Camera/)
+  })
+
+  it('never points at the installed app\'s own Android permissions (only Notifications is there)', () => {
+    for (const standalone of [true, false]) {
+      const { guide } = describeCameraProblem('denied', 'denied', { standalone })
+      const everything = [guide.intro, ...guide.steps, guide.stillBlocked].join(' ')
+      expect(everything).not.toMatch(/Apps → Campus FixIt/)
+    }
   })
 
   it('points at the Android app permission when the site is allowed but Chrome is not', () => {

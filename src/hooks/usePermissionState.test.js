@@ -1,9 +1,13 @@
-import { act, renderHook, waitFor } from '@testing-library/react'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mockPermissions, removeMockPermissions } from '../test/mockPermissions.js'
 import { usePermissionState } from './usePermissionState.js'
 
-afterEach(removeMockPermissions)
+// Unmount the hooks first, so their listeners do not leak into the next test.
+afterEach(() => {
+  cleanup()
+  removeMockPermissions()
+})
 
 describe('usePermissionState', () => {
   it('is "unknown" when the browser has no Permissions API', () => {
@@ -50,6 +54,32 @@ describe('usePermissionState', () => {
     act(() => permissions.change('geolocation', 'prompt'))
 
     expect(result.current).toBe('prompt')
+    expect(onGranted).not.toHaveBeenCalled()
+  })
+
+  it('notices on return to the app that the permission was allowed meanwhile', async () => {
+    const permissions = mockPermissions({ camera: 'denied' })
+    const onGranted = vi.fn()
+    const { result } = renderHook(() => usePermissionState('camera', onGranted))
+    await waitFor(() => expect(result.current).toBe('denied'))
+
+    // The user allows the camera in Chrome's settings, then comes back.
+    permissions.changeSilently('camera', 'granted')
+    act(() => document.dispatchEvent(new Event('visibilitychange')))
+
+    await waitFor(() => expect(result.current).toBe('granted'))
+    expect(onGranted).toHaveBeenCalledTimes(1)
+  })
+
+  it('does nothing on return to the app when the permission is unchanged', async () => {
+    mockPermissions({ camera: 'granted' })
+    const onGranted = vi.fn()
+    const { result } = renderHook(() => usePermissionState('camera', onGranted))
+    await waitFor(() => expect(result.current).toBe('granted'))
+
+    act(() => document.dispatchEvent(new Event('visibilitychange')))
+    await waitFor(() => expect(navigator.permissions.query).toHaveBeenCalledTimes(2))
+
     expect(onGranted).not.toHaveBeenCalled()
   })
 

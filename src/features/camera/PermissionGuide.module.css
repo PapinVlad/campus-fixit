@@ -36,16 +36,25 @@
   align-self: center;
 }
 
-.bar {
+.panel {
   fill: var(--color-bg);
   stroke: var(--color-border);
   stroke-width: 2;
 }
 
-.icon {
+.line {
   stroke: var(--color-text);
   stroke-width: 2;
   stroke-linecap: round;
+}
+
+.divider {
+  stroke: var(--color-border);
+  stroke-width: 2;
+}
+
+.dot {
+  fill: var(--color-text);
 }
 
 .knob {
@@ -60,9 +69,20 @@
   stroke-width: 3;
 }
 
-.address {
+.muted {
   fill: var(--color-text-muted);
   font-size: 13px;
+}
+
+.label {
+  fill: var(--color-text);
+  font-size: 13px;
+}
+
+.strong {
+  fill: var(--color-text);
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .steps {
