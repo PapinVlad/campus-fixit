@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useRecipients } from '../../hooks/useRecipients.js'
 import CategoryChip from '../reports/CategoryChip.jsx'
 import { CATEGORIES, getCategoryLabel } from '../reports/categories.js'
+import AccountSection from './AccountSection.jsx'
 import RecipientEditor from './RecipientEditor.jsx'
 import styles from './SettingsScreen.module.css'
 import StorageSection from './StorageSection.jsx'
@@ -15,6 +16,8 @@ export default function SettingsScreen() {
   return (
     <section className={styles.screen}>
       <h1 className={styles.heading}>Settings</h1>
+
+      <AccountSection />
 
       <section className={styles.section}>
         <h2 className={styles.subheading}>Who gets each category</h2>

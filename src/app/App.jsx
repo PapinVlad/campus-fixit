@@ -1,6 +1,8 @@
 import { useEffect } from 'react'
 import { Navigate, Route, Routes } from 'react-router'
 import OfflineBanner from '../components/OfflineBanner.jsx'
+import AuthGate from '../features/auth/AuthGate.jsx'
+import AuthProvider from '../features/auth/AuthProvider.jsx'
 import CaptureScreen from '../features/camera/CaptureScreen.jsx'
 import MapScreen from '../features/map/MapScreen.jsx'
 import ReportDetailScreen from '../features/reports/ReportDetailScreen.jsx'
@@ -26,24 +28,27 @@ export default function App() {
   }, [])
 
   return (
-    <>
+    <AuthProvider>
       <OfflineBanner online={online} sentCount={sentCount} />
 
-      <Routes>
-        {/* Screens that share the shell with the bottom navigation */}
-        <Route element={<AppLayout />}>
-          <Route index element={<MapScreen />} />
-          <Route path="reports" element={<ReportListScreen />} />
-          <Route path="reports/:id" element={<ReportDetailScreen />} />
-          <Route path="reports/:id/edit" element={<ReportEditScreen />} />
-          <Route path="settings" element={<SettingsScreen />} />
-        </Route>
+      {/* Every screen needs a signed-in UWS account. */}
+      <AuthGate online={online}>
+        <Routes>
+          {/* Screens that share the shell with the bottom navigation */}
+          <Route element={<AppLayout />}>
+            <Route index element={<MapScreen />} />
+            <Route path="reports" element={<ReportListScreen />} />
+            <Route path="reports/:id" element={<ReportDetailScreen />} />
+            <Route path="reports/:id/edit" element={<ReportEditScreen />} />
+            <Route path="settings" element={<SettingsScreen />} />
+          </Route>
 
-        {/* The camera is full-screen, so it sits outside the shell */}
-        <Route path="capture" element={<CaptureScreen />} />
+          {/* The camera is full-screen, so it sits outside the shell */}
+          <Route path="capture" element={<CaptureScreen />} />
 
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </AuthGate>
+    </AuthProvider>
   )
 }
