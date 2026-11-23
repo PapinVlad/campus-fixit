@@ -1,26 +1,30 @@
-import { ArrowLeft, Camera, Pencil, Trash2, Upload } from 'lucide-react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { ArrowLeft, Camera, Lock, Pencil, Trash2, Upload } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import BlobImage from '../../components/BlobImage.jsx'
 import ConfirmDialog from '../../components/ConfirmDialog.jsx'
-import { addPhoto, deleteReport, resolveReport, setStatus } from '../../db/reportsRepository.js'
+import { db } from '../../db/db.js'
+import { addPhoto, deleteReport } from '../../db/reportsRepository.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { isCameraSupported } from '../../hooks/useCamera.js'
 import { useReport } from '../../hooks/useReport.js'
+import { useRole } from '../../hooks/useRole.js'
 import { formatHeading, formatTilt } from '../../lib/compass.js'
 import { formatDateTime } from '../../lib/formatTime.js'
 import { formatLocation } from '../../lib/location.js'
-import { canAddPhoto, canChangeStatus, canEditReport, isMine } from '../../lib/permissions.js'
+import { nameOf } from '../../lib/people.js'
+import { canChangeStatus, canEditReport, isMine } from '../../lib/permissions.js'
 import controls from '../../styles/controls.module.css'
 import EvidenceCamera from '../camera/EvidenceCamera.jsx'
 import BeforeAfterSlider from './BeforeAfterSlider.jsx'
 import CategoryChip from './CategoryChip.jsx'
+import EstatesActions from './EstatesActions.jsx'
 import styles from './ReportDetailScreen.module.css'
 import ReportNotFound from './ReportNotFound.jsx'
-import ResolveDialog from './ResolveDialog.jsx'
-import SendReport from './SendReport.jsx'
 import StatusBadge from './StatusBadge.jsx'
 import StatusStepper from './StatusStepper.jsx'
+import StatusTimeline from './StatusTimeline.jsx'
 import SyncBadge from './SyncBadge.jsx'
 
 const NOT_RECORDED = 'Not recorded'
@@ -48,19 +52,40 @@ function describePhoto(photo) {
   return parts.join(' · ')
 }
 
+// "Handled by Sam Estates", from the profiles the sync keeps on the device.
+function HandledBy({ assignedTo }) {
+  const profile = useLiveQuery(() => db.profiles.get(assignedTo), [assignedTo])
+  return <>{nameOf(profile, 'the Estates team')}</>
+}
+
+// "Duplicate of “Lamp out” — view original", when the report was closed as
+// a duplicate. The original may not be on this device (e.g. deleted).
+function DuplicateLink({ originalUuid }) {
+  const original = useLiveQuery(
+    () => db.reports.where('uuid').equals(originalUuid).first(),
+    [originalUuid],
+  )
+  if (original === undefined) {
+    return <p className={styles.duplicate}>Closed as a duplicate. The original is not on this device.</p>
+  }
+  return (
+    <p className={styles.duplicate}>
+      Duplicate of “{original.title}” —{' '}
+      <Link to={`/reports/${original.id}`}>view original</Link>
+    </p>
+  )
+}
+
 export default function ReportDetailScreen() {
   const { id } = useParams()
   const navigate = useNavigate()
   const { report, photos, loading } = useReport(id)
   // null outside AuthProvider (screen tests): treated as a reporter.
-  const auth = useAuth()
-  const userId = auth?.user?.id ?? null
-  const role = auth?.profile?.role ?? null
+  const userId = useAuth()?.user?.id ?? null
+  const role = useRole()
   const [confirmingDelete, setConfirmingDelete] = useState(false)
-  // Why the evidence camera is open: 'add' (one more photo), 'resolve'
-  // (the "after" photo of "Mark resolved"), or null when it is closed.
-  const [cameraFor, setCameraFor] = useState(null)
-  const [resolving, setResolving] = useState(false)
+  // The evidence camera for one more "before" photo.
+  const [cameraOpen, setCameraOpen] = useState(false)
   const [saveFailed, setSaveFailed] = useState(false)
 
   if (loading) return null
@@ -71,28 +96,10 @@ export default function ReportDetailScreen() {
   const beforePhoto = photos.find((photo) => photo.kind !== 'after' && photo.blob) ?? null
   const afterPhoto = photos.findLast((photo) => photo.kind === 'after' && photo.blob) ?? null
 
-  // What this user may do here (the server checks the same rules).
+  // What this user may do here. The server checks the same rules (RLS).
   const editable = canEditReport(report, userId)
-  const statusEditable = canChangeStatus(role)
-  const photoAllowed = canAddPhoto(report, userId, role)
-
-  // "Resolved" first asks for the "after" photo; the other steps save at once.
-  function handleStatusChange(status) {
-    setSaveFailed(false)
-    if (status === 'resolved') {
-      setResolving(true)
-    } else {
-      setStatus(report.id, status)
-    }
-  }
-
-  // Ends "Mark resolved", with the "after" photo or without one (null).
-  // Throws if saving fails, so the dialog can say so.
-  async function handleResolve(photo = null) {
-    setSaveFailed(false)
-    await resolveReport(report.id, photo)
-    setResolving(false)
-  }
+  const isEstates = canChangeStatus(role)
+  const editPath = `/reports/${report.id}/edit`
 
   async function handleDelete() {
     await deleteReport(report.id)
@@ -104,34 +111,13 @@ export default function ReportDetailScreen() {
   async function handleCameraPhoto(photo) {
     setSaveFailed(false)
     try {
-      if (cameraFor === 'resolve') {
-        await resolveReport(report.id, photo)
-      } else {
-        // A photo added to a resolved report shows the result, so it is an "after".
-        await addPhoto(report.id, {
-          ...photo,
-          kind: report.status === 'resolved' ? 'after' : 'before',
-        })
-      }
+      await addPhoto(report.id, { ...photo, kind: 'before' })
     } catch {
       // Most likely the device is out of storage.
       setSaveFailed(true)
     }
-    setCameraFor(null)
+    setCameraOpen(false)
   }
-
-  // "Upload a photo instead" inside the camera.
-  function handleUseFilePicker() {
-    if (cameraFor === 'resolve') {
-      // Back to the sheet, which has the upload button.
-      setCameraFor(null)
-      setResolving(true)
-    } else {
-      navigate(editPath)
-    }
-  }
-
-  const editPath = `/reports/${report.id}/edit`
 
   return (
     <article className={styles.screen}>
@@ -166,28 +152,26 @@ export default function ReportDetailScreen() {
         <p className={styles.noPhotos}>No photos attached.</p>
       )}
 
-      {/* Without a live camera the edit form has the file picker. An "after"
-          photo needs the camera (or the resolve sheet's upload). */}
-      {photoAllowed &&
+      {/* More "before" photos: the reporter, while the report is new. Without
+          a live camera the edit form has the file picker. */}
+      {editable &&
         (isCameraSupported() ? (
-          <button type="button" className={controls.button} onClick={() => setCameraFor('add')}>
+          <button type="button" className={controls.button} onClick={() => setCameraOpen(true)}>
             <Camera aria-hidden="true" size={18} />
             Take photo
           </button>
         ) : (
-          editable && (
-            <Link to={editPath} className={controls.button}>
-              <Upload aria-hidden="true" size={18} />
-              Upload photo
-            </Link>
-          )
+          <Link to={editPath} className={controls.button}>
+            <Upload aria-hidden="true" size={18} />
+            Upload photo
+          </Link>
         ))}
 
-      {cameraFor && (
+      {cameraOpen && (
         <EvidenceCamera
           onPhoto={handleCameraPhoto}
-          onUseFilePicker={handleUseFilePicker}
-          onClose={() => setCameraFor(null)}
+          onUseFilePicker={() => navigate(editPath)}
+          onClose={() => setCameraOpen(false)}
         />
       )}
 
@@ -209,41 +193,23 @@ export default function ReportDetailScreen() {
             {report.syncError} This device now shows the server&apos;s version.
           </p>
         )}
+        {report.duplicateOf && <DuplicateLink originalUuid={report.duplicateOf} />}
       </header>
 
       {report.description && <p className={styles.description}>{report.description}</p>}
 
       <section className={styles.section}>
         <h2 className={styles.subheading}>Status</h2>
-        <StatusStepper
-          status={report.status}
-          onChange={handleStatusChange}
-          readOnly={!statusEditable}
-        />
-        {!statusEditable && (
-          <p className={styles.hint}>
-            Only the Estates team changes the status. Their updates appear here.
+        <StatusStepper status={report.status} readOnly />
+        {report.assignedTo && (
+          <p className={styles.handledBy}>
+            Handled by <HandledBy assignedTo={report.assignedTo} />
           </p>
         )}
+        <StatusTimeline reportUuid={report.uuid} />
       </section>
 
-      <ResolveDialog
-        open={resolving}
-        onTakePhoto={() => {
-          setResolving(false)
-          setCameraFor('resolve')
-        }}
-        onPhoto={handleResolve}
-        onSkip={() =>
-          handleResolve().catch(() => {
-            setResolving(false)
-            setSaveFailed(true)
-          })
-        }
-        onCancel={() => setResolving(false)}
-      />
-
-      <SendReport report={report} photos={photos} />
+      {isEstates && <EstatesActions report={report} photos={photos} userId={userId} />}
 
       <section className={styles.section}>
         <h2 className={styles.subheading}>Details</h2>
@@ -273,7 +239,7 @@ export default function ReportDetailScreen() {
         </dl>
       </section>
 
-      {editable ? (
+      {editable && (
         <div className={styles.actions}>
           <Link to={editPath} className={controls.button}>
             <Pencil aria-hidden="true" size={18} />
@@ -288,12 +254,15 @@ export default function ReportDetailScreen() {
             Delete
           </button>
         </div>
-      ) : (
-        <p className={styles.hint}>
-          {isMine(report, userId)
-            ? 'Work on this report has started, so it can no longer be edited or deleted.'
-            : 'Reported by someone else. Only they can edit it while it is new.'}
+      )}
+      {!editable && isMine(report, userId) && (
+        <p className={styles.lock}>
+          <Lock aria-hidden="true" size={16} />
+          Locked — Estates is handling this report
         </p>
+      )}
+      {!editable && !isMine(report, userId) && !isEstates && (
+        <p className={styles.hint}>Reported by someone else. Only they can edit it while it is new.</p>
       )}
 
       <ConfirmDialog

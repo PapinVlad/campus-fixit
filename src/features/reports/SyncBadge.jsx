@@ -3,7 +3,7 @@ import { useState } from 'react'
 import styles from './SyncBadge.module.css'
 
 const SYNC_STATES = {
-  pending: { label: 'Waiting to send', Icon: Clock },
+  pending: { label: 'Waiting to sync', Icon: Clock },
   sent: { label: 'Sent', Icon: Check },
   // The server refused the last change (the report shows why).
   rejected: { label: 'Not accepted', Icon: AlertTriangle },

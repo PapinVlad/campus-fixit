@@ -29,11 +29,13 @@ export function setFakeProfile(profile, error = null) {
 }
 
 // The signed-in user is in the Estates team. The profile is also put where
-// AuthProvider keeps the last one, so the role is known at the first render.
-export function signInAsEstates() {
+// AuthProvider keeps it (Dexie), so the role is known before the request
+// answers. Call it after the test has reset the database.
+export async function signInAsEstates() {
   const profile = { ...TEST_PROFILE, role: 'estates' }
   setFakeProfile(profile)
-  localStorage.setItem('campus-fixit:profile', JSON.stringify({ userId: TEST_USER.id, data: profile }))
+  const { db } = await import('../db/db.js')
+  await db.profiles.put({ id: profile.id, email: profile.email, fullName: profile.full_name, role: 'estates' })
 }
 
 // Sends an auth event to every subscriber, like supabase-js does.

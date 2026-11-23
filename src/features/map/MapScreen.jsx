@@ -2,9 +2,11 @@ import 'leaflet/dist/leaflet.css'
 import { LocateFixed } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { CircleMarker, MapContainer, TileLayer, useMapEvents } from 'react-leaflet'
+import { useAuth } from '../../hooks/useAuth.js'
 import { useGeolocation } from '../../hooks/useGeolocation.js'
 import { useOnlineStatus } from '../../hooks/useOnlineStatus.js'
 import { useReports } from '../../hooks/useReports.js'
+import { isMine } from '../../lib/permissions.js'
 import { getConeStyle } from '../../lib/viewCone.js'
 import ReportCard from '../reports/ReportCard.jsx'
 import { DEFAULT_ZOOM, PAISLEY_CAMPUS, TILE_ATTRIBUTION, TILE_MAX_ZOOM, TILE_URL } from './mapConfig.js'
@@ -30,7 +32,11 @@ function MapEvents({ onClick, onDragStart }) {
 
 export default function MapScreen() {
   const [category, setCategory] = useState('')
-  const [status, setStatus] = useState('')
+  // Everyone sees the open reports; resolved ones only on request.
+  const [showResolved, setShowResolved] = useState(false)
+  const [mineOnly, setMineOnly] = useState(false)
+  // null outside AuthProvider (screen tests).
+  const userId = useAuth()?.user?.id ?? null
   const [selectedId, setSelectedId] = useState(null)
   // The Leaflet map object, handed over by <MapContainer ref>.
   const [map, setMap] = useState(null)
@@ -45,7 +51,11 @@ export default function MapScreen() {
   const [tilesFailed, setTilesFailed] = useState(false)
   const { online } = useOnlineStatus()
 
-  const { reports, loading } = useReports({ category, status })
+  const { reports, loading } = useReports({
+    category,
+    hideResolved: !showResolved,
+    mineOf: mineOnly ? userId : undefined,
+  })
   const geolocation = useGeolocation()
   const { coords, permission, request } = geolocation
 
@@ -74,8 +84,13 @@ export default function MapScreen() {
     setSelectedId(null)
   }
 
-  function handleStatusChange(newStatus) {
-    setStatus(newStatus)
+  function handleShowResolvedChange() {
+    setShowResolved((value) => !value)
+    setSelectedId(null)
+  }
+
+  function handleMineOnlyChange() {
+    setMineOnly((value) => !value)
     setSelectedId(null)
   }
 
@@ -98,9 +113,11 @@ export default function MapScreen() {
 
         <MapFilters
           category={category}
-          status={status}
+          showResolved={showResolved}
+          mineOnly={mineOnly}
           onCategoryChange={handleCategoryChange}
-          onStatusChange={handleStatusChange}
+          onShowResolvedChange={handleShowResolvedChange}
+          onMineOnlyChange={handleMineOnlyChange}
         />
 
         <p className={styles.unavailable} role="status">
@@ -109,7 +126,7 @@ export default function MapScreen() {
 
         {!loading && reports.length === 0 && (
           <p className={styles.unavailableNote}>
-            {category || status ? 'No reports match these filters.' : 'No reports yet.'}
+            {category || mineOnly ? 'No reports match these filters.' : 'No open reports.'}
           </p>
         )}
 
@@ -173,6 +190,7 @@ export default function MapScreen() {
             key={report.id}
             report={report}
             selected={report.id === selectedId}
+            mine={isMine(report, userId)}
             onSelect={setSelectedId}
           />
         ))}
@@ -190,16 +208,18 @@ export default function MapScreen() {
       <div className={styles.top}>
         <MapFilters
           category={category}
-          status={status}
+          showResolved={showResolved}
+          mineOnly={mineOnly}
           onCategoryChange={handleCategoryChange}
-          onStatusChange={handleStatusChange}
+          onShowResolvedChange={handleShowResolvedChange}
+          onMineOnlyChange={handleMineOnlyChange}
         />
 
         <div className={styles.notes} role="status">
           {locationNote && <p className={styles.note}>{locationNote}</p>}
           {!loading && reports.length === 0 && (
             <p className={styles.note}>
-              {category || status ? 'No reports match these filters.' : 'No reports yet.'}
+              {category || mineOnly ? 'No reports match these filters.' : 'No open reports.'}
             </p>
           )}
           {hiddenCount > 0 && (

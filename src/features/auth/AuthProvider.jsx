@@ -1,19 +1,9 @@
+import { useLiveQuery } from 'dexie-react-hooks'
 import { useCallback, useEffect, useState } from 'react'
+import { db } from '../../db/db.js'
 import { supabase } from '../../lib/supabase.js'
+import { fromProfileRow } from '../../sync/mappers.js'
 import { AuthContext } from './authContext.js'
-
-// The last profile loaded, kept so the role is known when the app starts
-// offline (Estates must still see the status buttons). It is only used for
-// the same user id, so another account on the device never gets it.
-const PROFILE_KEY = 'campus-fixit:profile'
-
-function readSavedProfile() {
-  try {
-    return JSON.parse(localStorage.getItem(PROFILE_KEY))
-  } catch {
-    return null
-  }
-}
 
 // Follows the Supabase session and shares it with the whole app.
 export default function AuthProvider({ children }) {
@@ -21,10 +11,10 @@ export default function AuthProvider({ children }) {
     status: supabase ? 'loading' : 'not_configured',
     session: null,
   })
-  // The profile row and whose it is: { userId, data }. data === null means
-  // the server returned no row: RLS hides profiles from an email that is not
-  // allowed, so the account is signed in but may not use the app.
-  const [loadedProfile, setLoadedProfile] = useState(readSavedProfile)
+  // The answer of the last profile request: { userId, found }. found false
+  // means the server returned no row: RLS hides profiles from an email that
+  // is not allowed, so the account is signed in but may not use the app.
+  const [profileCheck, setProfileCheck] = useState(null)
 
   useEffect(() => {
     if (!supabase) return
@@ -60,8 +50,9 @@ export default function AuthProvider({ children }) {
         // Offline or a server error: carry on without the profile. The app
         // works on the device; the role is simply not known yet.
         if (ignore || error) return
-        setLoadedProfile({ userId, data })
-        localStorage.setItem(PROFILE_KEY, JSON.stringify({ userId, data }))
+        setProfileCheck({ userId, found: data !== null })
+        // Kept in Dexie, so the role is known when the app starts offline.
+        if (data) db.profiles.put(fromProfileRow(data))
       })
 
     return () => {
@@ -77,15 +68,20 @@ export default function AuthProvider({ children }) {
     }))
   }, [])
 
-  // Only a profile loaded for the current user counts.
-  const profile = loadedProfile?.userId === userId ? loadedProfile : null
-  const notAllowed = auth.status === 'signed_in' && profile !== null && profile.data === null
+  // The signed-in user's profile { id, email, fullName, role } from Dexie
+  // (saved above, and refreshed by every sync), or null until known.
+  const profile = useLiveQuery(
+    () => (userId ? db.profiles.get(userId) : undefined),
+    [userId],
+  )
+  const notAllowed =
+    auth.status === 'signed_in' && profileCheck?.userId === userId && !profileCheck.found
 
   const value = {
     status: notAllowed ? 'not_allowed' : auth.status,
     session: auth.session,
     user: auth.session?.user ?? null,
-    profile: profile?.data ?? null,
+    profile: profile ?? null,
     finishRecovery,
   }
 

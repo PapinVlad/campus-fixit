@@ -72,3 +72,18 @@ db.version(2)
     entries.sort((a, b) => (a.op === 'uploadPhoto') - (b.op === 'uploadPhoto'))
     await tx.table('outbox').bulkAdd(entries)
   })
+
+// Version 3 (S4b): copies of server data the screens need offline.
+//   profiles  everyone's name and role (who handles a report, timeline names,
+//             and the signed-in user's own role)
+//   events    the status history (report_events), by report
+// New tables only: nothing to upgrade.
+db.version(3).stores({
+  reports: '++id, &uuid, category, status, createdAt, syncStatus',
+  photos: '++id, reportId, &uuid',
+  recipients: 'category',
+  outbox: '++id, reportUuid',
+  syncState: 'key',
+  profiles: 'id',
+  events: 'id, reportUuid',
+})

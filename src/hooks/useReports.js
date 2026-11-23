@@ -1,12 +1,13 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db.js'
+import { isMine } from '../lib/permissions.js'
 
 function matchesSearch(report, search) {
   const text = `${report.title} ${report.description}`.toLowerCase()
   return text.includes(search.trim().toLowerCase())
 }
 
-async function queryReports({ category, status, search }) {
+async function queryReports({ category, status, search, mineOf, hideResolved }) {
   // Start from an index when a filter is set, so IndexedDB does that part.
   let reports
   if (category) {
@@ -20,6 +21,8 @@ async function queryReports({ category, status, search }) {
   // The rest is filtered in memory: a phone holds a few hundred reports at most.
   const filtered = reports
     .filter((report) => !status || report.status === status)
+    .filter((report) => !hideResolved || report.status !== 'resolved')
+    .filter((report) => mineOf === undefined || isMine(report, mineOf))
     .filter((report) => !search || matchesSearch(report, search))
     .sort((a, b) => b.createdAt - a.createdAt)
 
@@ -34,10 +37,18 @@ async function queryReports({ category, status, search }) {
 
 // Live list of reports. useLiveQuery re-runs the query whenever the reports
 // or photos tables change, so the screen updates without refetching by hand.
-export function useReports({ category = '', status = '', search = '' } = {}) {
+//   mineOf        a user id: only that user's reports ("Mine"); undefined = all
+//   hideResolved  leave resolved reports out (the map's default)
+export function useReports({
+  category = '',
+  status = '',
+  search = '',
+  mineOf = undefined,
+  hideResolved = false,
+} = {}) {
   const reports = useLiveQuery(
-    () => queryReports({ category, status, search }),
-    [category, status, search],
+    () => queryReports({ category, status, search, mineOf, hideResolved }),
+    [category, status, search, mineOf, hideResolved],
   )
 
   // useLiveQuery returns undefined until the first result arrives.

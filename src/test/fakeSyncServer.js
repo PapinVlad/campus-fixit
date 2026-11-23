@@ -4,7 +4,10 @@ import { SyncError } from '../sync/errors.js'
 // setup.js. It keeps the server rules the sync engine relies on:
 //   insertReport        ON CONFLICT DO NOTHING
 //   updateReportContent only when the server copy is older (last write wins)
-//   compareAndSetStatus only when the status is still `from`
+//   compareAndSetStatus only when the status is still `from`; the 0006 rules
+//                       ("after" photo to resolve, note to reopen)
+//   report_events       written on insert and on every status change
+//   profiles            everyone's name and role
 //   server_updated_at   a server clock that moves on every change
 //   sync_deletions      written for every deleted report / photo
 // Permissions (RLS) are not simulated; a test injects a refusal with failNext().
@@ -27,6 +30,9 @@ function createState() {
     photos: new Map(),
     files: new Map(),
     deletions: [],
+    events: [],
+    profiles: new Map(),
+    actingUser: 'user-1', // auth.uid() of the requests: the signed-in test user
     calls: [],
     failures: new Map(), // function name → [errors to throw, in order]
     clock: Date.parse('2026-11-23T12:00:00.000Z'),
@@ -47,6 +53,19 @@ function changedSince(rows, column, since, from, to) {
     .sort((a, b) => Date.parse(a[column]) - Date.parse(b[column]))
     .slice(from, to + 1)
     .map((row) => ({ ...row }))
+}
+
+// What the log_report_status trigger does.
+function logEvent(reportId, fromStatus, toStatus, note = null) {
+  state.events.push({
+    id: state.events.length + 1,
+    report_id: reportId,
+    from_status: fromStatus,
+    to_status: toStatus,
+    changed_by: state.actingUser,
+    note,
+    created_at: tick(),
+  })
 }
 
 function logDeletion(entity, entityId, reportId) {
@@ -74,6 +93,7 @@ export const fakeApi = {
       ...row,
       server_updated_at: tick(),
     })
+    logEvent(row.id, null, row.status)
     return true
   }),
 
@@ -84,14 +104,46 @@ export const fakeApi = {
     return 1
   }),
 
-  compareAndSetStatus: endpoint('compareAndSetStatus', (id, from, to) => {
+  compareAndSetStatus: endpoint('compareAndSetStatus', (id, from, update) => {
     const row = state.reports.get(id)
     if (!row || row.status !== from) return 0
-    row.status = to
-    row.resolved_at = to === 'resolved' ? new Date(state.clock).toISOString() : null
+
+    const to = update.status
+    const duplicateOf = update.duplicate_of !== undefined ? update.duplicate_of : row.duplicate_of
+    const hasAfterPhoto = [...state.photos.values()].some(
+      (photo) => photo.report_id === id && photo.kind === 'after',
+    )
+    if (to === 'resolved' && from !== 'resolved' && !duplicateOf && !hasAfterPhoto) {
+      throw refusal('23514', 'An "after" photo is needed to resolve a report.')
+    }
+    if (from === 'resolved' && to !== 'resolved' && !update.status_note?.trim()) {
+      throw refusal('23514', 'A note is needed to reopen a report.')
+    }
+
+    Object.assign(row, update)
+    if (to === 'resolved') {
+      row.resolved_at = new Date(state.clock).toISOString()
+      row.resolved_by = state.actingUser
+    } else {
+      row.resolved_at = null
+      row.resolved_by = null
+      row.duplicate_of = null
+    }
     row.server_updated_at = tick()
+    if (to !== from) logEvent(id, from, to, update.status_note)
     return 1
   }),
+
+  fetchReportById: endpoint('fetchReportById', (id) => {
+    const row = state.reports.get(id)
+    return row ? { ...row } : null
+  }),
+
+  fetchProfiles: endpoint('fetchProfiles', () => [...state.profiles.values()].map((row) => ({ ...row }))),
+
+  fetchEventsSince: endpoint('fetchEventsSince', (since, from, to) =>
+    changedSince(state.events, 'created_at', since, from, to),
+  ),
 
   deleteReportRow: endpoint('deleteReportRow', (id) => {
     if (!state.reports.delete(id)) return
@@ -101,6 +153,8 @@ export const fakeApi = {
         logDeletion('photo', photoId, id)
       }
     }
+    // ON DELETE CASCADE on report_events.
+    state.events = state.events.filter((event) => event.report_id !== id)
     logDeletion('report', id, id)
   }),
 
@@ -161,6 +215,18 @@ export const fakeServer = {
   },
   get deletions() {
     return state.deletions
+  },
+  get events() {
+    return state.events
+  },
+
+  // Whose requests the server sees (auth.uid()).
+  actAs(userId) {
+    state.actingUser = userId
+  },
+
+  addProfile(row) {
+    state.profiles.set(row.id, { email: `${row.id}@uws.ac.uk`, full_name: null, role: 'reporter', ...row })
   },
 
   failNext(name, error) {
@@ -226,8 +292,17 @@ export const fakeServer = {
   },
 
   // A change made on the server by someone else (e.g. Estates).
-  editReport(id, changes) {
-    Object.assign(state.reports.get(id), changes, { server_updated_at: tick() })
+  // A status in `changes` is logged like the trigger would, by `changedBy`.
+  editReport(id, changes, changedBy = 'estates-1') {
+    const row = state.reports.get(id)
+    const oldStatus = row.status
+    Object.assign(row, changes, { server_updated_at: tick() })
+    if (changes.status && changes.status !== oldStatus) {
+      const acting = state.actingUser
+      state.actingUser = changedBy
+      logEvent(id, oldStatus, changes.status, changes.status_note ?? null)
+      state.actingUser = acting
+    }
   },
 
   deleteReport(id) {

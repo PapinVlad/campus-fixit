@@ -1,7 +1,14 @@
 import { db } from '../db/db.js'
 import * as api from './api.js'
 import { backoffDelay, describeRejection, toSyncError } from './errors.js'
-import { photoPath, toNewReportRow, toPhotoRow, toReportContent } from './mappers.js'
+import {
+  photoPath,
+  toNewReportRow,
+  toPhotoRow,
+  toReportContent,
+  toWorkflowUpdate,
+} from './mappers.js'
+import { mergeReport } from './pull.js'
 
 // Sends the outbox to the server, oldest entry first, one at a time.
 // Order matters (a report before its photos, a file before its photo row),
@@ -42,11 +49,11 @@ async function sendSaveReport(entry, userId) {
 }
 
 async function sendSetStatus(entry) {
-  if (entry.from === entry.to) return { to: entry.to }
-  // 0 rows = someone (Estates) changed the status first: the server wins,
-  // the next pull brings its value.
-  await api.compareAndSetStatus(entry.reportUuid, entry.from, entry.to)
-  return { to: entry.to }
+  // 0 rows = someone changed the status first: the server wins, the next
+  // pull brings its value. A refusal (wrong role, no "after" photo, no note
+  // for a reopen) throws and is handled in rejectEntry().
+  await api.compareAndSetStatus(entry.reportUuid, entry.from, toWorkflowUpdate(entry))
+  return {}
 }
 
 async function sendUploadPhoto(entry, userId) {
@@ -97,33 +104,36 @@ async function finishEntry(entry, sent) {
       }
     }
 
-    if (entry.op === 'setStatus' && sent && current.to !== sent.to) {
-      // The server now has sent.to; the next try goes from there.
-      await db.outbox.update(entry.id, { from: sent.to, attempts: 0, nextAttemptAt: 0 })
-      return
-    }
-
     await db.outbox.delete(entry.id)
   })
 }
 
-// The server said no, and will say no again: drop the entry and tell the user
-// on the report. The next pull puts the server's version back.
+// The server said no, and will say no again: drop the entry, tell the user on
+// the report, and undo the local change by taking the server's copy of the
+// report right away (the next pull would not see it: on the server nothing
+// changed). Offline at that moment: the next pull of that report fixes it.
 async function rejectEntry(entry, error) {
   await db.transaction('rw', db.outbox, db.reports, async () => {
     await db.outbox.delete(entry.id)
     const report = await findReport(entry.reportUuid)
-    if (report) await db.reports.update(report.id, { syncError: describeRejection(entry.op, error) })
+    if (report) await db.reports.update(report.id, { syncError: describeRejection(error) })
   })
+
+  try {
+    const row = await api.fetchReportById(entry.reportUuid)
+    if (row) await mergeReport(row)
+  } catch {
+    // Left for the next sync.
+  }
 }
 
 // A report becomes 'sent' only here: it was 'pending' and nothing of it is
 // left in the outbox, so the server has confirmed every change.
-// Returns how many reports were confirmed without an error.
+// Returns the ids of the reports confirmed without an error.
 async function markConfirmedReports() {
   return db.transaction('rw', db.reports, db.outbox, async () => {
     const pending = await db.reports.where('syncStatus').equals('pending').toArray()
-    let confirmed = 0
+    const confirmed = []
 
     for (const report of pending) {
       if (!report.uuid) continue
@@ -131,14 +141,14 @@ async function markConfirmedReports() {
       if (waiting > 0) continue
 
       await db.reports.update(report.id, { syncStatus: 'sent' })
-      if (!report.syncError) confirmed += 1
+      if (!report.syncError) confirmed.push(report.id)
     }
     return confirmed
   })
 }
 
-// Returns { sentCount, rejected, retryAt, error }:
-//   sentCount  reports confirmed in this run (for "N reports sent")
+// Returns { sentIds, sentCount, rejected, retryAt, error }:
+//   sentIds    reports confirmed in this run (for "N reports sent")
 //   retryAt    when the head of the queue may be tried again, or null
 //   error      the message of the failure that stopped the push, or null
 export async function pushOutbox({ userId, now = Date.now() }) {
@@ -174,6 +184,6 @@ export async function pushOutbox({ userId, now = Date.now() }) {
     }
   }
 
-  const sentCount = await markConfirmedReports()
-  return { ...result, sentCount }
+  const sentIds = await markConfirmedReports()
+  return { ...result, sentIds, sentCount: sentIds.length }
 }

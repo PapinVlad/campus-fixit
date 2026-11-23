@@ -120,3 +120,29 @@ export function fromPhotoRow(row) {
     createdAt: toMs(row.taken_at),
   }
 }
+
+// One workflow step as the server update: the status, the note (always sent,
+// so an old note is never copied into the next history line), and only the
+// other fields the step sets.
+export function toWorkflowUpdate(entry) {
+  const update = { status: entry.to, status_note: entry.note ?? null }
+  if (entry.assignedTo !== undefined) update.assigned_to = entry.assignedTo
+  if (entry.duplicateOf !== undefined) update.duplicate_of = entry.duplicateOf
+  return update
+}
+
+export function fromProfileRow(row) {
+  return { id: row.id, email: row.email, fullName: row.full_name, role: row.role }
+}
+
+export function fromEventRow(row) {
+  return {
+    id: row.id,
+    reportUuid: row.report_id,
+    fromStatus: row.from_status,
+    toStatus: row.to_status,
+    changedBy: row.changed_by,
+    note: row.note,
+    createdAt: toMs(row.created_at),
+  }
+}

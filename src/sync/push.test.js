@@ -153,22 +153,27 @@ describe('push: retry with backoff', () => {
     const result = await pushOutbox({ userId: USER })
 
     expect(result.rejected).toBe(1)
-    expect((await db.reports.get(refused)).syncError).toMatch(/did not accept/)
+    expect((await db.reports.get(refused)).syncError).toBe("You don't have permission to do this.")
     expect((await db.reports.get(fine)).syncStatus).toBe('sent')
     expect(await db.outbox.count()).toBe(0)
     // Only the accepted report counts for "N reports sent".
     expect(result.sentCount).toBe(1)
   })
 
-  it('a refused status change says only Estates may do it', async () => {
+  it('a refused status change says so and is rolled back to the server copy at once', async () => {
     const id = await createReport({ title: 'A', category: 'other' })
     await pushOutbox({ userId: USER })
-    await setStatus(id, 'resolved')
+    await setStatus(id, 'in_progress')
+    expect((await db.reports.get(id)).status).toBe('in_progress')
     fakeServer.failNext('compareAndSetStatus', refusal('42501', 'Only Estates staff can change the status'))
 
     await pushOutbox({ userId: USER })
 
-    expect((await db.reports.get(id)).syncError).toBe('Only the Estates team can change the status.')
+    expect(await db.reports.get(id)).toMatchObject({
+      syncError: "You don't have permission to do this.",
+      status: 'new',
+    })
+    expect(fakeServer.calls).toContain('fetchReportById')
   })
 })
 

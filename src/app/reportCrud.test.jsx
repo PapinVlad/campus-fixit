@@ -73,13 +73,13 @@ describe('Report CRUD through the UI', () => {
   })
 
   it('changes the status from the detail screen', async () => {
-    // Only the Estates team may change a status.
-    signInAsEstates()
+    // Only the Estates team may change a status ("Take on").
+    await signInAsEstates()
     const user = userEvent.setup()
     const id = await createReport({ title: 'Broken street light', category: 'lighting' })
     renderAt(`/reports/${id}`)
 
-    await user.click(await screen.findByRole('button', { name: /In progress/ }))
+    await user.click(await screen.findByRole('button', { name: 'Take on' }))
 
     // The screen is not told about the change: useLiveQuery notices the write.
     const stepper = screen.getByRole('list', { name: 'Report status' })

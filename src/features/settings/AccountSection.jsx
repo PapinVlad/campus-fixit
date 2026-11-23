@@ -34,7 +34,7 @@ export default function AccountSection() {
       <dl className={styles.card}>
         <div>
           <dt>Name</dt>
-          <dd>{profile?.full_name || '—'}</dd>
+          <dd>{profile?.fullName || '—'}</dd>
         </div>
         <div>
           <dt>Email</dt>

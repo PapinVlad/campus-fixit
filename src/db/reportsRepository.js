@@ -184,33 +184,75 @@ export async function saveReportEdit(id, fields, { newPhotos = [], removedPhotoI
   })
 }
 
-// The status is the server's to decide (only Estates may change it), so it
-// travels as its own entry: "from → to", refused if the server moved on.
+// One workflow step (Estates only on the server). The device shows the new
+// state at once ("optimistic"); the step travels as its own outbox entry
+// "from → to", which the server refuses if it moved on or the role is wrong
+// (then the push puts the server's copy back). Inside a write transaction.
+//   assignedTo / duplicateOf  set by this step (undefined = unchanged)
+//   note                      goes into the status history
+//   userId                    who resolves (resolvedBy)
+async function stepTo(report, to, { assignedTo, duplicateOf, note = null, userId = null } = {}) {
+  const changes = {
+    status: to,
+    resolvedAt: to === 'resolved' ? Date.now() : null,
+    resolvedBy: to === 'resolved' ? userId : null,
+    ...touch(),
+  }
+  // Like the server: a report that is not resolved is not a closed duplicate.
+  if (to !== 'resolved') changes.duplicateOf = null
+  if (assignedTo !== undefined) changes.assignedTo = assignedTo
+  if (duplicateOf !== undefined) changes.duplicateOf = duplicateOf
+
+  await db.reports.update(report.id, changes)
+  await enqueue(setStatusEntry(report.uuid, report.status, to, { assignedTo, duplicateOf, note }))
+}
+
 export async function setStatus(id, status) {
   return db.transaction('rw', WRITE_TABLES, async () => {
-    const report = await getExistingReport(id)
-    await db.reports.update(id, {
-      status,
-      resolvedAt: status === 'resolved' ? Date.now() : null,
-      ...touch(),
-    })
-    await enqueue(setStatusEntry(report.uuid, report.status, status))
+    await stepTo(await getExistingReport(id), status)
   })
 }
 
-// "Mark resolved": the "after" photo (optional) and the new status are saved
-// in one transaction, so a report is never resolved with a half-saved photo.
-export async function resolveReport(id, afterPhoto = null) {
+// Estates "Take on": the report is theirs and in progress.
+export async function takeOnReport(id, userId) {
+  return db.transaction('rw', WRITE_TABLES, async () => {
+    await stepTo(await getExistingReport(id), 'in_progress', { assignedTo: userId })
+  })
+}
+
+// "Resolve": the "after" photo is required (the server checks it too). It is
+// queued BEFORE the status, so it is on the server when the status arrives.
+// One transaction: never resolved with a half-saved photo.
+export async function resolveReport(id, afterPhoto, userId = null) {
+  if (!afterPhoto) throw new Error('An "after" photo is needed to resolve a report.')
+
   return db.transaction('rw', WRITE_TABLES, async () => {
     const report = await getExistingReport(id)
-    await db.reports.update(id, {
-      status: 'resolved',
-      resolvedAt: Date.now(),
-      ...touch(),
-    })
-    await enqueue(setStatusEntry(report.uuid, report.status, 'resolved'))
+    await addPhotos(id, report.uuid, [{ ...afterPhoto, kind: 'after' }])
+    await stepTo(report, 'resolved', { userId })
+  })
+}
 
-    if (afterPhoto) await addPhotos(id, report.uuid, [{ ...afterPhoto, kind: 'after' }])
+// "Mark as duplicate": closed (resolved) without a photo, pointing at the
+// original. The note names the original in the history.
+export async function markDuplicate(id, originalId, userId = null) {
+  return db.transaction('rw', WRITE_TABLES, async () => {
+    const report = await getExistingReport(id)
+    const original = await getExistingReport(originalId)
+    await stepTo(report, 'resolved', {
+      duplicateOf: original.uuid,
+      note: `Duplicate of “${original.title}”`,
+      userId,
+    })
+  })
+}
+
+// "Reopen": back to in progress, with the reason in the history.
+export async function reopenReport(id, note) {
+  if (!note?.trim()) throw new Error('A note is needed to reopen a report.')
+
+  return db.transaction('rw', WRITE_TABLES, async () => {
+    await stepTo(await getExistingReport(id), 'in_progress', { note: note.trim() })
   })
 }
 
@@ -259,24 +301,29 @@ export async function deletePhoto(id) {
   })
 }
 
-// Duplicate check for a new report: the nearest report of the same category
-// that is not resolved yet and lies within `radiusM` metres. Since S4a-2 this
-// includes reports by other people that the sync has brought in.
-// Returns { report, distance } (distance in metres) or null.
-export async function findNearbyOpenReport({ category, lat, lng }, radiusM = 25) {
-  if (lat === null || lng === null) return null
+// Open reports (not resolved) of the same category within `radiusM` metres,
+// nearest first: [{ report, distance }] (distance in metres). Includes
+// reports by other people that the sync has brought in. `excludeId` leaves
+// out the report being compared ("Mark as duplicate" on itself).
+export async function findNearbyOpenReports({ category, lat, lng }, radiusM, excludeId = null) {
+  if (lat == null || lng == null) return []
 
   const sameCategory = await db.reports.where('category').equals(category).toArray()
-  let nearest = null
+  return sameCategory
+    .filter(
+      (report) =>
+        report.id !== excludeId &&
+        report.status !== 'resolved' &&
+        report.lat != null &&
+        report.lng != null,
+    )
+    .map((report) => ({ report, distance: distanceMetres({ lat, lng }, report) }))
+    .filter(({ distance }) => distance <= radiusM)
+    .sort((a, b) => a.distance - b.distance)
+}
 
-  for (const report of sameCategory) {
-    if (report.status === 'resolved' || report.lat == null || report.lng == null) continue
-
-    const distance = distanceMetres({ lat, lng }, report)
-    if (distance <= radiusM && (nearest === null || distance < nearest.distance)) {
-      nearest = { report, distance }
-    }
-  }
-
-  return nearest
+// Duplicate check for a new report: the nearest open report of the same
+// category within 25 m, as { report, distance }, or null.
+export async function findNearbyOpenReport(location, radiusM = 25) {
+  return (await findNearbyOpenReports(location, radiusM))[0] ?? null
 }

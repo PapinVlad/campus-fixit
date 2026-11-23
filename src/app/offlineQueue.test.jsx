@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { db } from '../db/db.js'
 import { createReport } from '../db/reportsRepository.js'
+import { fakeServer } from '../test/fakeSyncServer.js'
 import { signInAsEstates } from '../test/mockSupabase.js'
 import App from './App.jsx'
 
@@ -64,7 +65,7 @@ describe('Offline queue', () => {
     expect(screen.getByText(/Offline\./)).toBeInTheDocument()
   })
 
-  it('saves a report made offline as "Waiting to send"', async () => {
+  it('saves a report made offline as "Waiting to sync"', async () => {
     const user = userEvent.setup()
     setOnLine(false)
     renderAt('/capture')
@@ -73,7 +74,7 @@ describe('Offline queue', () => {
     await user.type(screen.getByLabelText('Title'), 'Broken street light')
     await user.click(screen.getByRole('button', { name: 'Save report' }))
 
-    expect(await screen.findByText('Waiting to send')).toBeInTheDocument()
+    expect(await screen.findByText('Waiting to sync')).toBeInTheDocument()
     expect((await db.reports.toArray())[0].syncStatus).toBe('pending')
   })
 
@@ -89,22 +90,28 @@ describe('Offline queue', () => {
   })
 
   it('puts a sent report back in the queue when its status is changed offline', async () => {
-    signInAsEstates()
+    await signInAsEstates()
     const user = userEvent.setup()
     const id = await createReport({ title: 'Broken street light', category: 'lighting' })
     renderAt(`/reports/${id}`)
     expect(await screen.findByText('Sent')).toBeInTheDocument()
 
     goOffline()
-    await user.click(screen.getByRole('button', { name: /In progress/ }))
+    await user.click(screen.getByRole('button', { name: 'Take on' }))
 
-    expect(await screen.findByText('Waiting to send')).toBeInTheDocument()
+    // The device shows the step at once, and that it is not confirmed yet:
+    // the badge and a "Waiting to sync" line in the history.
+    await waitFor(() => expect(screen.getAllByText('Waiting to sync')).toHaveLength(2))
     expect((await db.reports.get(id)).syncStatus).toBe('pending')
 
     goOnline()
-
     expect(await screen.findByText('Back online. 1 report sent.')).toBeInTheDocument()
     expect(await screen.findByText('Sent')).toBeInTheDocument()
+    // The server's history line (written by its trigger) replaces the waiting one.
+    expect(await screen.findByText('New → In progress')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText('Waiting to sync')).not.toBeInTheDocument())
+    const { uuid } = await db.reports.get(id)
+    expect(fakeServer.events.filter((event) => event.report_id === uuid).map((event) => event.to_status)).toEqual(['new', 'in_progress'])
   })
 
   it('puts a sent report back in the queue when it is edited offline', async () => {
@@ -119,7 +126,7 @@ describe('Offline queue', () => {
     await user.click(screen.getByRole('button', { name: 'Save changes' }))
 
     expect(await screen.findByRole('heading', { name: 'Street light flickering' })).toBeInTheDocument()
-    expect(screen.getByText('Waiting to send')).toBeInTheDocument()
+    expect(screen.getByText('Waiting to sync')).toBeInTheDocument()
   })
 
   it('flips the badge to "Sent" and says so when the connection returns', async () => {
@@ -127,13 +134,13 @@ describe('Offline queue', () => {
     await createReport({ title: 'Broken street light', category: 'lighting' })
     await createReport({ title: 'Overflowing bin', category: 'litter' })
     renderAt('/reports')
-    expect(await screen.findAllByText('Waiting to send')).toHaveLength(2)
+    expect(await screen.findAllByText('Waiting to sync')).toHaveLength(2)
 
     goOnline()
 
     expect(await screen.findByText('Back online. 2 reports sent.')).toBeInTheDocument()
     await waitFor(() => expect(screen.getAllByText('Sent')).toHaveLength(2))
-    expect(screen.queryByText('Waiting to send')).not.toBeInTheDocument()
+    expect(screen.queryByText('Waiting to sync')).not.toBeInTheDocument()
   })
 
   it('sends reports left over from an earlier offline session when the app starts online', async () => {

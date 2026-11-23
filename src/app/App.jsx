@@ -5,6 +5,7 @@ import AuthGate from '../features/auth/AuthGate.jsx'
 import AuthProvider from '../features/auth/AuthProvider.jsx'
 import CaptureScreen from '../features/camera/CaptureScreen.jsx'
 import MapScreen from '../features/map/MapScreen.jsx'
+import QueueScreen from '../features/queue/QueueScreen.jsx'
 import ReportDetailScreen from '../features/reports/ReportDetailScreen.jsx'
 import ReportEditScreen from '../features/reports/ReportEditScreen.jsx'
 import ReportListScreen from '../features/reports/ReportListScreen.jsx'
@@ -52,6 +53,8 @@ function AppContent() {
             <Route path="reports" element={<ReportListScreen />} />
             <Route path="reports/:id" element={<ReportDetailScreen />} />
             <Route path="reports/:id/edit" element={<ReportEditScreen />} />
+            {/* Estates only: the screen sends anyone else to the map. */}
+            <Route path="queue" element={<QueueScreen />} />
             <Route path="settings" element={<SettingsScreen />} />
           </Route>
 

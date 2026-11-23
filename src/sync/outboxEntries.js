@@ -16,10 +16,13 @@ export function saveReportEntry(reportUuid) {
   return makeEntry('saveReport', { reportUuid })
 }
 
-// Status change from → to. `from` is what the device believed the server
-// had: the server only accepts the change if it still has `from`.
-export function setStatusEntry(reportUuid, from, to) {
-  return makeEntry('setStatus', { reportUuid, from, to })
+// A workflow step: status from → to, plus what the step also sets
+// (S4b): assignedTo (Take on), duplicateOf (Mark as duplicate), note (Reopen).
+// A field left undefined is not changed on the server. `from` is what the
+// device believed the server had: the server only accepts the step if it
+// still has `from`. (The op keeps its S4a name so queued entries still work.)
+export function setStatusEntry(reportUuid, from, to, { assignedTo, duplicateOf, note = null } = {}) {
+  return makeEntry('setStatus', { reportUuid, from, to, assignedTo, duplicateOf, note })
 }
 
 export function uploadPhotoEntry(reportUuid, photoUuid) {

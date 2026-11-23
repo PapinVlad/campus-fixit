@@ -38,18 +38,31 @@ export async function updateReportContent(id, content) {
   return data.length
 }
 
-// Compare-and-set: changes the status only if the server still has `from`.
+// Compare-and-set: one workflow step ({ status, status_note, assigned_to?,
+// duplicate_of? }), applied only if the server still has status `from`.
 // Returns 0 when someone changed it first (the server's value wins).
-export async function compareAndSetStatus(id, from, to) {
+export async function compareAndSetStatus(id, from, update) {
   const data = check(
     await supabase
       .from('reports')
-      .update({ status: to })
+      .update(update)
       .eq('id', id)
       .eq('status', from)
       .select('id'),
   )
   return data.length
+}
+
+// The server's current copy of one report, or null (deleted / not visible).
+// Used to undo a local change the server refused.
+export async function fetchReportById(id) {
+  const data = check(await supabase.from('reports').select('*').eq('id', id))
+  return data[0] ?? null
+}
+
+// Everyone's name and role: a handful of rows, read whole each sync.
+export async function fetchProfiles() {
+  return check(await supabase.from('profiles').select('id, email, full_name, role'))
 }
 
 export async function deleteReportRow(id) {
@@ -101,4 +114,9 @@ export function fetchPhotosChangedSince(since, from, to) {
 
 export function fetchDeletionsSince(since, from, to) {
   return fetchChangedSince('sync_deletions', 'deleted_at', since, from, to)
+}
+
+// Status history lines are never changed, only added.
+export function fetchEventsSince(since, from, to) {
+  return fetchChangedSince('report_events', 'created_at', since, from, to)
 }

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { db } from '../db/db.js'
-import { createReport, getReport, setStatus } from '../db/reportsRepository.js'
+import { createReport, getReport, resolveReport } from '../db/reportsRepository.js'
 import App from './App.jsx'
 
 // jsdom has no camera API, so /capture starts at the form: these tests are
@@ -140,9 +140,9 @@ describe('Possible duplicates', () => {
   it('does not warn when the nearby report is already resolved', async () => {
     const user = userEvent.setup()
     const id = await createNearbyLight()
-    // Through the repository: a direct Dexie write would be undone by the
-    // next sync, which puts the server's (confirmed) status back.
-    await setStatus(id, 'resolved')
+    // Through the repository, with its required "after" photo: a direct
+    // Dexie write would be undone by the next sync.
+    await resolveReport(id, { blob: new Blob(['after']), thumb: new Blob(['t']), source: 'camera' })
 
     await startSimilarReport(user)
 

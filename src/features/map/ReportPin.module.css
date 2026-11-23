@@ -42,3 +42,11 @@
 .pin[data-selected='true'] {
   transform: scale(1.3);
 }
+
+/* One of my reports: a second, accent-coloured ring around the white one. */
+.pin[data-mine='true'] {
+  box-shadow:
+    0 0 0 2px var(--color-surface),
+    0 0 0 5px var(--color-accent),
+    var(--shadow-raised);
+}

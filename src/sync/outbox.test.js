@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { db } from '../db/db.js'
-import { createReport, resolveReport, setStatus } from '../db/reportsRepository.js'
+import { createReport, setStatus } from '../db/reportsRepository.js'
 import { backoffDelay, toSyncError } from './errors.js'
 
 beforeEach(async () => {
@@ -16,14 +16,16 @@ describe('outbox entries from repository writes', () => {
     expect(ops).toEqual(['saveReport', 'uploadPhoto'])
   })
 
-  it('status changes merge into one entry: the first "from", the latest "to"', async () => {
+  it('workflow steps are not merged: each one becomes its own line in the history', async () => {
     const id = await createReport({ title: 'A', category: 'other' })
     await setStatus(id, 'in_progress')
-    await resolveReport(id)
+    await setStatus(id, 'resolved')
 
-    const statusEntries = (await db.outbox.toArray()).filter((entry) => entry.op === 'setStatus')
-    expect(statusEntries).toHaveLength(1)
-    expect(statusEntries[0]).toMatchObject({ from: 'new', to: 'resolved' })
+    const steps = (await db.outbox.orderBy('id').toArray()).filter((entry) => entry.op === 'setStatus')
+    expect(steps).toMatchObject([
+      { from: 'new', to: 'in_progress' },
+      { from: 'in_progress', to: 'resolved' },
+    ])
   })
 
   it('a failed write leaves no outbox entry (same transaction)', async () => {

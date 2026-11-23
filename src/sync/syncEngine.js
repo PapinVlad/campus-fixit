@@ -20,7 +20,7 @@ export async function runSync({ userId }) {
   await setSyncState('lastError', error)
   await setSyncState('nextRetryAt', push.retryAt)
 
-  return { sentCount: push.sentCount, retryAt: push.retryAt, error }
+  return { sentIds: push.sentIds, sentCount: push.sentCount, retryAt: push.retryAt, error }
 }
 
 // Only one sync at a time. A request that arrives during a sync is not
@@ -35,14 +35,17 @@ export function requestSync(userId) {
   }
 
   running = (async () => {
-    let sentCount = 0
+    // A report confirmed in two runs (e.g. created, then changed) is one report.
+    const sentIds = new Set()
     let last
     do {
       runAgain = false
       last = await runSync({ userId })
-      sentCount += last.sentCount
-    } while (runAgain)
-    return { ...last, sentCount }
+      last.sentIds.forEach((id) => sentIds.add(id))
+      // The extra run is skipped if the connection dropped meanwhile; the
+      // "online" event starts a new sync when it is back.
+    } while (runAgain && navigator.onLine !== false)
+    return { ...last, sentCount: sentIds.size }
   })().finally(() => {
     running = null
   })

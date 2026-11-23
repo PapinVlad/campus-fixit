@@ -43,3 +43,34 @@
   background: var(--color-accent);
   box-shadow: var(--shadow-raised);
 }
+
+.nav[data-tabs='5'] {
+  grid-template-columns: repeat(5, 1fr);
+}
+
+.nav[data-tabs='5'] .capture {
+  width: 64px;
+  min-height: 64px;
+}
+
+.iconWithBadge {
+  position: relative;
+  display: inline-flex;
+}
+
+/* The number of open reports on the Queue tab */
+.badge {
+  position: absolute;
+  top: -6px;
+  right: -12px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: var(--radius-full);
+  font-size: var(--text-xs);
+  line-height: 20px;
+  text-align: center;
+  color: var(--color-on-danger);
+  background: var(--color-danger);
+  font-variant-numeric: tabular-nums;
+}

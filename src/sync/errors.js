@@ -14,7 +14,16 @@ export class SyncError extends Error {
 // Postgres refusals that will be the same on every try:
 // 42501 not allowed (RLS / the update guard), 23xxx a broken rule (check,
 // not null, foreign key, unique), 22xxx a value of the wrong type or size.
-const PERMANENT_CODES = new Set(['42501', '23502', '23503', '23505', '23514', '22001', '22003', '22P02'])
+const PERMANENT_CODES = new Set([
+  '42501',
+  '23502',
+  '23503',
+  '23505',
+  '23514',
+  '22001',
+  '22003',
+  '22P02',
+])
 
 const NETWORK_MESSAGE = /failed to fetch|networkerror|load failed|network request failed/i
 
@@ -53,11 +62,13 @@ export function backoffDelay(attempts, random = Math.random) {
   return Math.round(delay * (0.8 + 0.4 * random()))
 }
 
+export const NO_PERMISSION = "You don't have permission to do this."
+
 // The sentence shown on a report when the server refused a change.
-export function describeRejection(op, error) {
-  if (error.code === '42501') {
-    if (op === 'setStatus') return 'Only the Estates team can change the status.'
-    return 'The server did not accept this change: not allowed for your account.'
-  }
+// 42501: RLS or the update guard said "not for your role".
+// 23514: one of the workflow rules (0006), whose message is written for people.
+export function describeRejection(error) {
+  if (error.code === '42501') return NO_PERMISSION
+  if (error.code === '23514') return error.message
   return `The server did not accept this change (${error.message}).`
 }

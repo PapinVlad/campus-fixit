@@ -10,11 +10,15 @@ import {
   deletePhoto,
   deleteReport,
   findNearbyOpenReport,
+  findNearbyOpenReports,
   getPhotosForReport,
   getReport,
+  markDuplicate,
+  reopenReport,
   resolveReport,
   saveReportEdit,
   setStatus,
+  takeOnReport,
   updateReport,
 } from './reportsRepository.js'
 
@@ -353,7 +357,8 @@ describe('every write joins the outbox (S4a-2)', () => {
 
     await resolveReport(id, fakePhoto())
 
-    expect(await queuedOps(id)).toEqual(['setStatus', 'uploadPhoto'])
+    // The photo first: the server only resolves a report that has one.
+    expect(await queuedOps(id)).toEqual(['uploadPhoto', 'setStatus'])
   })
 
   it('an added or removed photo queues the photo and touches the report', async () => {
@@ -511,14 +516,6 @@ describe('resolveReport', () => {
     expect(photos[1]).toMatchObject({ source: 'camera', heading: 47 })
   })
 
-  it('resolves without a photo', async () => {
-    const id = await createReport(brokenLight, [fakePhoto()])
-
-    await resolveReport(id)
-
-    expect((await getReport(id)).status).toBe('resolved')
-    expect(await getPhotosForReport(id)).toHaveLength(1)
-  })
 
   it('leaves the status unchanged when the photo cannot be stored', async () => {
     const id = await createReport(brokenLight)
@@ -535,5 +532,75 @@ describe('resolveReport', () => {
     await expect(resolveReport(999, fakePhoto())).rejects.toThrow('Report 999 not found')
 
     expect(await db.photos.count()).toBe(0)
+  })
+  it('refuses to resolve without an "after" photo and changes nothing', async () => {
+    const id = await createReport(brokenLight, [fakePhoto()])
+
+    await expect(resolveReport(id, null)).rejects.toThrow('"after" photo')
+
+    expect((await getReport(id)).status).toBe('new')
+  })
+})
+
+describe('Estates workflow steps (S4b)', () => {
+  const ESTATES = 'estates-1'
+
+  it('"Take on" assigns the report to me and starts work', async () => {
+    const id = await createReport(brokenLight)
+
+    await takeOnReport(id, ESTATES)
+
+    expect(await getReport(id)).toMatchObject({ status: 'in_progress', assignedTo: ESTATES })
+    const step = (await db.outbox.toArray()).find((entry) => entry.op === 'setStatus')
+    expect(step).toMatchObject({ from: 'new', to: 'in_progress', assignedTo: ESTATES })
+  })
+
+  it('"Resolve" stores who resolved it', async () => {
+    const id = await createReport(brokenLight)
+
+    await resolveReport(id, fakePhoto(), ESTATES)
+
+    expect(await getReport(id)).toMatchObject({ status: 'resolved', resolvedBy: ESTATES })
+  })
+
+  it('"Mark as duplicate" closes the report and points at the original', async () => {
+    const original = await createReport(brokenLight)
+    const copy = await createReport(brokenLight)
+
+    await markDuplicate(copy, original, ESTATES)
+
+    const { uuid } = await getReport(original)
+    expect(await getReport(copy)).toMatchObject({ status: 'resolved', duplicateOf: uuid })
+    const step = (await db.outbox.toArray()).find((entry) => entry.op === 'setStatus')
+    expect(step).toMatchObject({ to: 'resolved', duplicateOf: uuid, note: 'Duplicate of “Broken street light”' })
+  })
+
+  it('"Reopen" needs a note, which travels with the step; it clears the duplicate link', async () => {
+    const original = await createReport(brokenLight)
+    const id = await createReport(brokenLight)
+    await markDuplicate(id, original, ESTATES)
+
+    await expect(reopenReport(id, '   ')).rejects.toThrow('note')
+    await reopenReport(id, ' Lamp failed again ')
+
+    expect(await getReport(id)).toMatchObject({ status: 'in_progress', duplicateOf: null, resolvedBy: null })
+    const steps = (await db.outbox.toArray()).filter((entry) => entry.op === 'setStatus')
+    expect(steps.at(-1)).toMatchObject({ from: 'resolved', to: 'in_progress', note: 'Lamp failed again' })
+  })
+
+  it('lists open reports of the same category within 50 m, nearest first, without itself', async () => {
+    const here = { ...brokenLight, lat: 55.8438, lng: -4.4299, accuracy: 5 }
+    const self = await createReport(here)
+    const near = await createReport({ ...here, lat: 55.8439 }) // ~11 m
+    const nearer = await createReport({ ...here, lng: -4.42995 }) // ~3 m
+    await createReport({ ...here, lat: 55.8445 }) // ~78 m: too far
+    await createReport({ ...here, category: 'litter' }) // other category
+    const closed = await createReport(here)
+    await setStatus(closed, 'resolved')
+
+    const found = await findNearbyOpenReports(here, 50, self)
+
+    expect(found.map(({ report }) => report.id)).toEqual([nearer, near])
+    expect(found[0].distance).toBeLessThan(found[1].distance)
   })
 })

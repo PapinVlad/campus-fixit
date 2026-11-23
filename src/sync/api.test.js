@@ -70,10 +70,10 @@ describe('api: the conditions behind the conflict rules', () => {
   it('status change only where the server still has the old status (compare-and-set)', async () => {
     answerWith({ data: [], error: null, status: 200 })
 
-    const changed = await api.compareAndSetStatus('r1', 'new', 'resolved')
+    const changed = await api.compareAndSetStatus('r1', 'new', { status: 'resolved', status_note: null })
 
     expect(changed).toBe(0)
-    expect(recorded.calls).toContainEqual(['update', { status: 'resolved' }])
+    expect(recorded.calls).toContainEqual(['update', { status: 'resolved', status_note: null }])
     expect(recorded.calls).toContainEqual(['eq', 'status', 'new'])
   })
 

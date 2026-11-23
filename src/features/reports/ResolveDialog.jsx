@@ -7,12 +7,12 @@ import controls from '../../styles/controls.module.css'
 import PhotoLocationChoice from './PhotoLocationChoice.jsx'
 import styles from './ResolveDialog.module.css'
 
-// "Mark resolved": asks for an "after" photo before the status changes.
+// "Resolve" (Estates): the "after" photo is required, here and on the server
+// (migration 0006), so there is no way to resolve without one.
 // onTakePhoto()  – open the evidence camera (the screen owns it)
 // onPhoto(photo) – an uploaded photo is ready: { blob, thumb, source, lat, ... }
-// onSkip()       – resolve without a photo (e.g. the camera is blocked)
 // onCancel()     – leave the status as it was
-export default function ResolveDialog({ open, onTakePhoto, onPhoto, onSkip, onCancel }) {
+export default function ResolveDialog({ open, onTakePhoto, onPhoto, onCancel }) {
   const [uploadStatus, setUploadStatus] = useState('idle') // idle | processing | error
   // An uploaded photo, compressed, waiting for "where does it belong?":
   // { blob, thumb }, or null. While it is set the sheet shows that question.
@@ -79,7 +79,10 @@ export default function ResolveDialog({ open, onTakePhoto, onPhoto, onSkip, onCa
 
   return (
     <BottomSheet open={open} title="Mark as resolved" onClose={handleCancel}>
-      <p>Add an “after” photo to show the fault has been fixed. It is compared with the first photo.</p>
+      <p>
+        An “after” photo is needed to show the fault has been fixed. It is compared with the first
+        photo.
+      </p>
 
       {isCameraSupported() && (
         <button type="button" className={controls.primary} onClick={onTakePhoto} disabled={busy}>
@@ -107,9 +110,6 @@ export default function ResolveDialog({ open, onTakePhoto, onPhoto, onSkip, onCa
         </p>
       )}
 
-      <button type="button" className={controls.button} onClick={onSkip} disabled={busy}>
-        Resolve without a photo
-      </button>
       <button type="button" className={styles.cancel} onClick={handleCancel}>
         Cancel
       </button>

@@ -1,6 +1,7 @@
 import { ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 import { useRecipients } from '../../hooks/useRecipients.js'
+import { useRole } from '../../hooks/useRole.js'
 import CategoryChip from '../reports/CategoryChip.jsx'
 import { CATEGORIES, getCategoryLabel } from '../reports/categories.js'
 import AccountSection from './AccountSection.jsx'
@@ -11,6 +12,9 @@ import SyncSection from './SyncSection.jsx'
 
 export default function SettingsScreen() {
   const { recipients, loading } = useRecipients()
+  // Contractors per category are the Estates team's business ("Forward to
+  // contractor"); reporters do not see this section.
+  const isEstates = useRole() === 'estates'
   // The category whose recipient is being edited, or null.
   const [editingCategory, setEditingCategory] = useState(null)
 
@@ -22,49 +26,51 @@ export default function SettingsScreen() {
 
       <SyncSection />
 
-      <section className={styles.section}>
-        <h2 className={styles.subheading}>Who gets each category</h2>
-        <p className={styles.intro}>
-          Choose the person responsible for each kind of fault. “Send to responsible” on a report
-          uses this contact.
-        </p>
+      {isEstates && (
+        <section className={styles.section}>
+          <h2 className={styles.subheading}>Contractor for each category</h2>
+          <p className={styles.intro}>
+            Choose who fixes each kind of fault. “Forward to contractor” on a report uses this
+            contact.
+          </p>
 
-        {!loading && (
-          <ul className={styles.list}>
-            {CATEGORIES.map((category) => {
-              const recipient = recipients[category.id]
+          {!loading && (
+            <ul className={styles.list}>
+              {CATEGORIES.map((category) => {
+                const recipient = recipients[category.id]
 
-              return (
-                <li key={category.id}>
-                  <button
-                    type="button"
-                    className={styles.row}
-                    aria-label={`${getCategoryLabel(category.id)}: ${
-                      recipient ? recipient.name : 'no recipient'
-                    }. Edit`}
-                    onClick={() => setEditingCategory(category.id)}
-                  >
-                    <span className={styles.rowText}>
-                      <CategoryChip category={category.id} />
-                      {recipient ? (
-                        <>
-                          <span className={styles.name}>{recipient.name}</span>
-                          <span className={styles.contact}>
-                            {[recipient.email, recipient.tel].filter(Boolean).join(' · ')}
-                          </span>
-                        </>
-                      ) : (
-                        <span className={styles.contact}>Not set</span>
-                      )}
-                    </span>
-                    <ChevronRight aria-hidden="true" size={20} />
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
-        )}
-      </section>
+                return (
+                  <li key={category.id}>
+                    <button
+                      type="button"
+                      className={styles.row}
+                      aria-label={`${getCategoryLabel(category.id)}: ${
+                        recipient ? recipient.name : 'no recipient'
+                      }. Edit`}
+                      onClick={() => setEditingCategory(category.id)}
+                    >
+                      <span className={styles.rowText}>
+                        <CategoryChip category={category.id} />
+                        {recipient ? (
+                          <>
+                            <span className={styles.name}>{recipient.name}</span>
+                            <span className={styles.contact}>
+                              {[recipient.email, recipient.tel].filter(Boolean).join(' · ')}
+                            </span>
+                          </>
+                        ) : (
+                          <span className={styles.contact}>Not set</span>
+                        )}
+                      </span>
+                      <ChevronRight aria-hidden="true" size={20} />
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </section>
+      )}
 
       <StorageSection />
 

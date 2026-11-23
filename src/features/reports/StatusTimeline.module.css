@@ -1,0 +1,55 @@
+.timeline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0 0 0 var(--space-4);
+  list-style: none;
+  border-left: 2px solid var(--color-border);
+}
+
+.line {
+  position: relative;
+}
+
+/* The dot on the line */
+.line::before {
+  content: '';
+  position: absolute;
+  top: 0.4em;
+  left: calc(-1 * var(--space-4) - 6px);
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-full);
+  background: var(--color-brand);
+}
+
+.line[data-waiting='true']::before {
+  background: var(--color-surface);
+  border: 2px dashed var(--color-status-progress-text);
+}
+
+.step {
+  font-weight: 600;
+}
+
+.meta {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.waiting {
+  color: var(--color-status-progress-text);
+  font-weight: 600;
+}
+
+.note {
+  font-size: var(--text-sm);
+  font-style: italic;
+  overflow-wrap: anywhere;
+}
+
+.empty {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}

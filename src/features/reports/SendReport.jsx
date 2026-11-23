@@ -19,7 +19,8 @@ const SHARE_RESULTS = {
   error: 'Sharing did not work. Use e-mail or a text message instead.',
 }
 
-// "Send to responsible" on the detail screen.
+// "Forward to contractor" (Estates) on the detail screen: the recipient set
+// for the category in Settings, through Web Share or e-mail / text links.
 // Web Share opens the system share sheet with the message and the photo,
 // but it cannot choose the receiver for the user, so the recipient of this
 // category is shown, and e-mail / text links addressed to them are offered
@@ -43,7 +44,7 @@ export default function SendReport({ report, photos }) {
 
   return (
     <section className={styles.section}>
-      <h2 className={styles.subheading}>Send to responsible</h2>
+      <h2 className={styles.subheading}>Forward to contractor</h2>
 
       {recipient ? (
         <p>
@@ -62,7 +63,7 @@ export default function SendReport({ report, photos }) {
       {canShare && (
         <button type="button" className={controls.primary} onClick={handleShare}>
           <Share2 aria-hidden="true" size={18} />
-          Send to responsible
+          Forward
         </button>
       )}
 

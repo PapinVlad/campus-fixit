@@ -1,7 +1,14 @@
 import { db } from '../db/db.js'
 import { compressImage } from '../lib/compressImage.js'
 import * as api from './api.js'
-import { fromPhotoRow, fromReportRow, photoPath, WORKFLOW_FIELDS } from './mappers.js'
+import {
+  fromEventRow,
+  fromPhotoRow,
+  fromProfileRow,
+  fromReportRow,
+  photoPath,
+  WORKFLOW_FIELDS,
+} from './mappers.js'
 import { getSyncState, hasPendingChanges, setSyncState } from './outbox.js'
 
 // Brings the server's changes since the last pull into Dexie: reports and
@@ -31,7 +38,8 @@ function later(a, b) {
   return Date.parse(b) > Date.parse(a) ? b : a
 }
 
-async function mergeReport(row) {
+// Also used by the push to undo a change the server refused.
+export async function mergeReport(row) {
   const server = fromReportRow(row)
 
   await db.transaction('rw', db.reports, db.outbox, async () => {
@@ -98,7 +106,7 @@ async function mergePhoto(row) {
 }
 
 async function applyDeletion(row) {
-  await db.transaction('rw', db.reports, db.photos, async () => {
+  await db.transaction('rw', db.reports, db.photos, db.events, async () => {
     if (row.entity === 'photo') {
       await db.photos.where('uuid').equals(row.entity_id).delete()
       return
@@ -107,6 +115,7 @@ async function applyDeletion(row) {
     const report = await db.reports.where('uuid').equals(row.entity_id).first()
     if (!report) return
     await db.photos.where('reportId').equals(report.id).delete()
+    await db.events.where('reportUuid').equals(report.uuid).delete()
     await db.reports.delete(report.id)
   })
 }
@@ -141,10 +150,33 @@ async function downloadMissingPhotos() {
   }
 }
 
+function sinceCursor(cursor) {
+  return cursor ? new Date(Date.parse(cursor) - OVERLAP_MS).toISOString() : null
+}
+
+// Everyone's name and role (a handful of rows), read whole each time.
+async function pullProfiles() {
+  const rows = await api.fetchProfiles()
+  await db.profiles.bulkPut(rows.map(fromProfileRow))
+}
+
+// The status history. Lines are only ever added, so they are stored by their
+// server id: reading one twice changes nothing. A separate cursor, because
+// the lines carry their own time (created_at).
+async function pullEvents() {
+  const cursor = await getSyncState('eventsCursor')
+  const rows = await fetchAll(api.fetchEventsSince, sinceCursor(cursor))
+  await db.events.bulkPut(rows.map(fromEventRow))
+
+  let newest = cursor
+  for (const row of rows) newest = later(newest, row.created_at)
+  await setSyncState('eventsCursor', newest)
+}
+
 // Returns { reports, photos, deletions }: how many rows came in.
 export async function pullChanges() {
   const cursor = await getSyncState('pullCursor')
-  const since = cursor ? new Date(Date.parse(cursor) - OVERLAP_MS).toISOString() : null
+  const since = sinceCursor(cursor)
   let newest = cursor
 
   const reports = await fetchAll(api.fetchReportsChangedSince, since)
@@ -167,6 +199,8 @@ export async function pullChanges() {
 
   // The cursor is the server's own clock, never the device's.
   await setSyncState('pullCursor', newest)
+  await pullProfiles()
+  await pullEvents()
   await downloadMissingPhotos()
   await setSyncState('lastSyncedAt', Date.now())
 

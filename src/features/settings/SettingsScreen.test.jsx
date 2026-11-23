@@ -3,7 +3,18 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { db } from '../../db/db.js'
 import { getRecipient, saveRecipient } from '../../db/recipientsRepository.js'
+import { setFakeProfile, signInAsEstates, TEST_PROFILE } from '../../test/mockSupabase.js'
+import AuthProvider from '../auth/AuthProvider.jsx'
 import SettingsScreen from './SettingsScreen.jsx'
+
+// The contractor list is for the Estates team only.
+function renderSettings() {
+  return render(
+    <AuthProvider>
+      <SettingsScreen />
+    </AuthProvider>,
+  )
+}
 
 function mockContacts(select) {
   Object.defineProperty(navigator, 'contacts', { configurable: true, value: { select } })
@@ -13,6 +24,7 @@ function mockContacts(select) {
 beforeEach(async () => {
   await db.delete()
   await db.open()
+  await signInAsEstates()
 })
 
 afterEach(() => {
@@ -28,14 +40,14 @@ async function openEditor(user, categoryLabel) {
 
 describe('Settings: recipients', () => {
   it('lists every category as "Not set" at first', async () => {
-    render(<SettingsScreen />)
+    renderSettings()
 
     expect(await screen.findAllByText('Not set')).toHaveLength(9)
   })
 
   it('saves a recipient typed by hand (the fallback without a contact picker)', async () => {
     const user = userEvent.setup()
-    render(<SettingsScreen />)
+    renderSettings()
     const editor = await openEditor(user, 'Lighting')
 
     // jsdom has no Contact Picker.
@@ -57,7 +69,7 @@ describe('Settings: recipients', () => {
 
   it('does not save without a name and a way to reach the person', async () => {
     const user = userEvent.setup()
-    render(<SettingsScreen />)
+    renderSettings()
     const editor = await openEditor(user, 'Lighting')
 
     await user.click(within(editor).getByRole('button', { name: 'Save' }))
@@ -69,7 +81,7 @@ describe('Settings: recipients', () => {
 
   it('rejects an e-mail address without an @', async () => {
     const user = userEvent.setup()
-    render(<SettingsScreen />)
+    renderSettings()
     const editor = await openEditor(user, 'Lighting')
 
     await user.type(within(editor).getByLabelText('Name'), 'Estates')
@@ -86,7 +98,7 @@ describe('Settings: recipients', () => {
       .fn()
       .mockResolvedValue([{ name: ['Janitor'], email: [], tel: ['+44 141 000 0000'] }])
     mockContacts(select)
-    render(<SettingsScreen />)
+    renderSettings()
     const editor = await openEditor(user, 'Litter & fly-tipping')
 
     // Opening the sheet must not open the picker by itself.
@@ -106,7 +118,7 @@ describe('Settings: recipients', () => {
   it('keeps the form usable when the picker is closed without a contact', async () => {
     const user = userEvent.setup()
     mockContacts(vi.fn().mockResolvedValue([]))
-    render(<SettingsScreen />)
+    renderSettings()
     const editor = await openEditor(user, 'Lighting')
 
     await user.click(within(editor).getByRole('button', { name: 'Choose from contacts' }))
@@ -117,7 +129,7 @@ describe('Settings: recipients', () => {
   it('says so when the picker cannot be opened', async () => {
     const user = userEvent.setup()
     mockContacts(vi.fn().mockRejectedValue(new Error('SecurityError')))
-    render(<SettingsScreen />)
+    renderSettings()
     const editor = await openEditor(user, 'Lighting')
 
     await user.click(within(editor).getByRole('button', { name: 'Choose from contacts' }))
@@ -128,7 +140,7 @@ describe('Settings: recipients', () => {
   it('edits and removes an existing recipient', async () => {
     const user = userEvent.setup()
     await saveRecipient('lighting', { name: 'Estates', email: 'estates@example.com' })
-    render(<SettingsScreen />)
+    renderSettings()
     const editor = await openEditor(user, 'Lighting')
     expect(within(editor).getByLabelText('Name')).toHaveValue('Estates')
 
@@ -136,5 +148,17 @@ describe('Settings: recipients', () => {
 
     await waitFor(async () => expect(await getRecipient('lighting')).toBeUndefined())
     expect(await screen.findAllByText('Not set')).toHaveLength(9)
+  })
+})
+
+describe('Settings for a reporter', () => {
+  it('has no contractor list', async () => {
+    // Both the server's answer and the copy on the device say "reporter".
+    setFakeProfile(TEST_PROFILE)
+    await db.profiles.update('user-1', { role: 'reporter' })
+    renderSettings()
+
+    expect(await screen.findByText('Reporter')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Contractor for each category' })).toBeNull()
   })
 })

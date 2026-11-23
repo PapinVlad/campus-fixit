@@ -49,13 +49,13 @@ afterEach(async () => {
   await db.open()
 })
 
-describe('Dexie version 1 → 2', () => {
+describe('Dexie version 1 → 3 (the version 2 upgrade runs on the way)', () => {
   it('keeps every report, photo and recipient, with their ids', async () => {
     const { newId, resolvedId } = await createVersion1Database()
 
     await db.open()
 
-    expect(db.verno).toBe(2)
+    expect(db.verno).toBe(3)
     expect(await db.reports.get(newId)).toMatchObject({ title: 'Lamp out', createdAt: 1000 })
     expect(await db.reports.get(resolvedId)).toMatchObject({ title: 'Bench fixed', status: 'resolved' })
     expect(await db.photos.count()).toBe(2)

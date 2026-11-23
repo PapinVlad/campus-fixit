@@ -53,8 +53,8 @@ afterEach(() => {
 
 describe('Mark resolved', () => {
   // Resolving is the Estates team's job.
-  beforeEach(() => {
-    signInAsEstates()
+  beforeEach(async () => {
+    await signInAsEstates()
   })
 
   it('asks for an "after" photo instead of changing the status at once', async () => {
@@ -62,7 +62,7 @@ describe('Mark resolved', () => {
     const id = await createLightReport()
     renderAt(`/reports/${id}`)
 
-    await user.click(await screen.findByRole('button', { name: /Resolved/ }))
+    await user.click(await screen.findByRole('button', { name: 'Resolve' }))
 
     const sheet = screen.getByRole('dialog', { name: 'Mark as resolved' })
     expect(within(sheet).getByLabelText('Upload an after photo')).toHaveAttribute('type', 'file')
@@ -74,23 +74,23 @@ describe('Mark resolved', () => {
     const id = await createLightReport()
     renderAt(`/reports/${id}`)
 
-    await user.click(await screen.findByRole('button', { name: /Resolved/ }))
+    await user.click(await screen.findByRole('button', { name: 'Resolve' }))
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect((await getReport(id)).status).toBe('new')
   })
 
-  it('resolves without a photo', async () => {
+  it('offers no way to resolve without an "after" photo', async () => {
     const user = userEvent.setup()
     const id = await createLightReport()
     renderAt(`/reports/${id}`)
 
-    await user.click(await screen.findByRole('button', { name: /Resolved/ }))
-    await user.click(screen.getByRole('button', { name: 'Resolve without a photo' }))
+    await user.click(await screen.findByRole('button', { name: 'Resolve' }))
 
-    await waitFor(async () => expect((await getReport(id)).status).toBe('resolved'))
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    const sheet = screen.getByRole('dialog', { name: 'Mark as resolved' })
+    expect(within(sheet).getByText(/An “after” photo is needed/)).toBeInTheDocument()
+    expect(within(sheet).queryByRole('button', { name: /without a photo/ })).toBeNull()
   })
 
   it('saves an uploaded photo as "after" and resolves the report', async () => {
@@ -98,7 +98,7 @@ describe('Mark resolved', () => {
     const id = await createLightReport()
     renderAt(`/reports/${id}`)
 
-    await user.click(await screen.findByRole('button', { name: /Resolved/ }))
+    await user.click(await screen.findByRole('button', { name: 'Resolve' }))
     await user.upload(
       screen.getByLabelText('Upload an after photo'),
       new File(['photo'], 'fixed.jpg', { type: 'image/jpeg' }),
@@ -119,7 +119,7 @@ describe('Mark resolved', () => {
     const id = await createLightReport()
     renderAt(`/reports/${id}`)
 
-    await user.click(await screen.findByRole('button', { name: /Resolved/ }))
+    await user.click(await screen.findByRole('button', { name: 'Resolve' }))
     await user.upload(
       screen.getByLabelText('Upload an after photo'),
       new File(['photo'], 'fixed.jpg', { type: 'image/jpeg' }),
@@ -145,7 +145,7 @@ describe('Mark resolved', () => {
     const id = await createLightReport()
     renderAt(`/reports/${id}`)
 
-    await user.click(await screen.findByRole('button', { name: /Resolved/ }))
+    await user.click(await screen.findByRole('button', { name: 'Resolve' }))
     await user.upload(
       screen.getByLabelText('Upload an after photo'),
       new File(['photo'], 'fixed.jpg', { type: 'image/jpeg' }),
@@ -166,26 +166,34 @@ describe('Mark resolved', () => {
     const id = await createLightReport()
     renderAt(`/reports/${id}`)
 
-    await user.click(await screen.findByRole('button', { name: /Resolved/ }))
+    await user.click(await screen.findByRole('button', { name: 'Resolve' }))
     await user.click(screen.getByRole('button', { name: 'Take the after photo' }))
 
     expect(screen.getByRole('dialog', { name: 'Evidence photo' })).toBeInTheDocument()
     expect(screen.queryByRole('dialog', { name: 'Mark as resolved' })).not.toBeInTheDocument()
   })
 
-  it('still changes the other statuses with one tap', async () => {
+  it('"Take on" assigns the report to me and starts work, with one tap', async () => {
     const user = userEvent.setup()
     const id = await createLightReport()
     renderAt(`/reports/${id}`)
 
-    await user.click(await screen.findByRole('button', { name: /In progress/ }))
+    await user.click(await screen.findByRole('button', { name: 'Take on' }))
 
-    await waitFor(async () => expect((await getReport(id)).status).toBe('in_progress'))
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(async () =>
+      expect(await getReport(id)).toMatchObject({ status: 'in_progress', assignedTo: 'user-1' }),
+    )
+    expect(await screen.findByText(/Handled by Test Student/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Take on' })).toBeNull()
   })
 })
 
-describe('Send to responsible', () => {
+describe('Forward to contractor', () => {
+  // Forwarding is an Estates action.
+  beforeEach(async () => {
+    await signInAsEstates()
+  })
+
   it('links to Settings when the category has no recipient', async () => {
     const id = await createLightReport()
     renderAt(`/reports/${id}`)
@@ -212,7 +220,7 @@ describe('Send to responsible', () => {
     expect(screen.getByRole('link', { name: 'Text Estates' }).getAttribute('href')).toMatch(
       /^sms:\+441410000000\?&body=/,
     )
-    expect(screen.queryByRole('button', { name: 'Send to responsible' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Forward' })).not.toBeInTheDocument()
     expect(screen.getByText(/cannot open the share sheet/)).toBeInTheDocument()
   })
 
@@ -224,7 +232,7 @@ describe('Send to responsible', () => {
     const id = await createLightReport()
     renderAt(`/reports/${id}`)
 
-    await user.click(await screen.findByRole('button', { name: 'Send to responsible' }))
+    await user.click(await screen.findByRole('button', { name: 'Forward' }))
 
     expect(share).toHaveBeenCalledTimes(1)
     const data = share.mock.calls[0][0]
@@ -244,7 +252,7 @@ describe('Send to responsible', () => {
     const id = await createLightReport()
     renderAt(`/reports/${id}`)
 
-    await user.click(await screen.findByRole('button', { name: 'Send to responsible' }))
+    await user.click(await screen.findByRole('button', { name: 'Forward' }))
 
     expect(await screen.findByText(/Sharing was cancelled/)).toBeInTheDocument()
   })

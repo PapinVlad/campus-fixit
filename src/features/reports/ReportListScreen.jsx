@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
+import { useAuth } from '../../hooks/useAuth.js'
 import { useReports } from '../../hooks/useReports.js'
 import controls from '../../styles/controls.module.css'
 import { CATEGORIES, STATUSES } from './categories.js'
@@ -12,9 +13,17 @@ export default function ReportListScreen() {
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('')
   const [status, setStatus] = useState('')
-  const { reports, loading } = useReports({ category, status, search })
+  const [mineOnly, setMineOnly] = useState(false)
+  // null outside AuthProvider (screen tests): "Mine" = not synced yet.
+  const userId = useAuth()?.user?.id ?? null
+  const { reports, loading } = useReports({
+    category,
+    status,
+    search,
+    mineOf: mineOnly ? userId : undefined,
+  })
 
-  const hasFilters = search !== '' || category !== '' || status !== ''
+  const hasFilters = search !== '' || category !== '' || status !== '' || mineOnly
 
   return (
     <section className={styles.screen}>
@@ -62,6 +71,14 @@ export default function ReportListScreen() {
               {item.label}
             </button>
           ))}
+          <button
+            type="button"
+            className={styles.chip}
+            aria-pressed={mineOnly}
+            onClick={() => setMineOnly((value) => !value)}
+          >
+            My reports
+          </button>
         </div>
       </div>
 

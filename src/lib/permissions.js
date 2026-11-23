@@ -18,10 +18,3 @@ export function canEditReport(report, userId) {
 export function canChangeStatus(role) {
   return role === 'estates'
 }
-
-// A "before" photo: the reporter, while their report is new.
-// An "after" photo (the report is resolved): Estates.
-export function canAddPhoto(report, userId, role) {
-  if (report.status === 'resolved') return canChangeStatus(role)
-  return canEditReport(report, userId)
-}

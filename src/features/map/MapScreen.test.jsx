@@ -80,8 +80,13 @@ describe('Map screen', () => {
     await createReport({ title: 'No location', category: 'other' })
     renderMap()
 
-    expect(await screen.findByTitle('Broken street light (Lighting, New)')).toBeInTheDocument()
-    expect(screen.getByTitle('Overflowing bin (Litter & fly-tipping, New)')).toBeInTheDocument()
+    // Not synced yet, so they count as the user's own ("your report").
+    expect(
+      await screen.findByTitle('Broken street light (Lighting, New, your report)'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByTitle('Overflowing bin (Litter & fly-tipping, New, your report)'),
+    ).toBeInTheDocument()
     expect(screen.queryByTitle(/No location/)).not.toBeInTheDocument()
     expect(screen.getByText('1 report has no location and is not on the map.')).toBeInTheDocument()
   })
@@ -91,10 +96,20 @@ describe('Map screen', () => {
     await db.reports.update(id, { status: 'in_progress' })
     renderMap()
 
-    const marker = await screen.findByTitle('Broken street light (Lighting, In progress)')
+    const marker = await screen.findByTitle('Broken street light (Lighting, In progress, your report)')
     const pin = marker.querySelector('[data-category]')
     expect(pin).toHaveAttribute('data-category', 'lighting')
     expect(pin).toHaveAttribute('data-status', 'in_progress')
+    expect(pin).toHaveAttribute('data-mine', 'true')
+  })
+
+  it("rings only the user's own reports", async () => {
+    const id = await createReport(light)
+    await db.reports.update(id, { reporterId: 'someone-else' })
+    renderMap()
+
+    const marker = await screen.findByTitle('Broken street light (Lighting, New)')
+    expect(marker.querySelector('[data-category]')).toHaveAttribute('data-mine', 'false')
   })
 
   it('draws a view cone only for a report with a heading', async () => {
@@ -154,10 +169,38 @@ describe('Map screen', () => {
     expect(screen.getByTitle(/Broken street light/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Lighting' })).toHaveAttribute('aria-pressed', 'true')
 
-    await user.click(screen.getByRole('button', { name: 'Resolved' }))
+    await user.click(screen.getByRole('button', { name: 'My reports' }))
+    expect(screen.getByTitle(/Broken street light/)).toBeInTheDocument()
+  })
 
-    await waitFor(() => expect(screen.queryByTitle(/Broken street light/)).not.toBeInTheDocument())
-    expect(screen.getByText('No reports match these filters.')).toBeInTheDocument()
+  it('hides resolved reports until "Show resolved" is on', async () => {
+    const user = userEvent.setup()
+    await createReport(bin)
+    const id = await createReport(light)
+    await db.reports.update(id, { status: 'resolved' })
+    renderMap()
+    await screen.findByTitle(/Overflowing bin/)
+
+    expect(screen.queryByTitle(/Broken street light/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Show resolved' })).toHaveAttribute('aria-pressed', 'false')
+
+    await user.click(screen.getByRole('button', { name: 'Show resolved' }))
+
+    expect(await screen.findByTitle(/Broken street light \(Lighting, Resolved/)).toBeInTheDocument()
+  })
+
+  it('"My reports" leaves out reports by other people', async () => {
+    const user = userEvent.setup()
+    await createReport(light)
+    const other = await createReport(bin)
+    await db.reports.update(other, { reporterId: 'someone-else' })
+    renderMap()
+    await screen.findByTitle(/Overflowing bin/)
+
+    await user.click(screen.getByRole('button', { name: 'My reports' }))
+
+    await waitFor(() => expect(screen.queryByTitle(/Overflowing bin/)).not.toBeInTheDocument())
+    expect(screen.getByTitle(/Broken street light/)).toBeInTheDocument()
   })
 
   it('opens a preview for the tapped pin, with a link to the report', async () => {
@@ -182,8 +225,8 @@ describe('Map screen', () => {
     await user.click(await screen.findByTitle(/Broken street light/))
     await screen.findByRole('link', { name: /Broken street light/ })
 
-    await user.click(screen.getByRole('button', { name: 'Resolved' }))
-    await user.click(screen.getByRole('button', { name: 'Any status' }))
+    await user.click(screen.getByRole('button', { name: 'Show resolved' }))
+    await user.click(screen.getByRole('button', { name: 'Show resolved' }))
 
     // The pin is back, but the preview does not reopen by itself.
     expect(await screen.findByTitle(/Broken street light/)).toBeInTheDocument()
