@@ -4,11 +4,13 @@ import { Link, useNavigate, useParams } from 'react-router'
 import BlobImage from '../../components/BlobImage.jsx'
 import ConfirmDialog from '../../components/ConfirmDialog.jsx'
 import { addPhoto, deleteReport, resolveReport, setStatus } from '../../db/reportsRepository.js'
+import { useAuth } from '../../hooks/useAuth.js'
 import { isCameraSupported } from '../../hooks/useCamera.js'
 import { useReport } from '../../hooks/useReport.js'
 import { formatHeading, formatTilt } from '../../lib/compass.js'
 import { formatDateTime } from '../../lib/formatTime.js'
 import { formatLocation } from '../../lib/location.js'
+import { canAddPhoto, canChangeStatus, canEditReport, isMine } from '../../lib/permissions.js'
 import controls from '../../styles/controls.module.css'
 import EvidenceCamera from '../camera/EvidenceCamera.jsx'
 import BeforeAfterSlider from './BeforeAfterSlider.jsx'
@@ -50,6 +52,10 @@ export default function ReportDetailScreen() {
   const { id } = useParams()
   const navigate = useNavigate()
   const { report, photos, loading } = useReport(id)
+  // null outside AuthProvider (screen tests): treated as a reporter.
+  const auth = useAuth()
+  const userId = auth?.user?.id ?? null
+  const role = auth?.profile?.role ?? null
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   // Why the evidence camera is open: 'add' (one more photo), 'resolve'
   // (the "after" photo of "Mark resolved"), or null when it is closed.
@@ -60,9 +66,15 @@ export default function ReportDetailScreen() {
   if (loading) return null
   if (!report) return <ReportNotFound />
 
-  // Photos saved before `kind` existed count as "before".
-  const beforePhoto = photos.find((photo) => photo.kind !== 'after') ?? null
-  const afterPhoto = photos.findLast((photo) => photo.kind === 'after') ?? null
+  // Photos saved before `kind` existed count as "before". Photos still
+  // downloading from the server (no blob yet) cannot be compared.
+  const beforePhoto = photos.find((photo) => photo.kind !== 'after' && photo.blob) ?? null
+  const afterPhoto = photos.findLast((photo) => photo.kind === 'after' && photo.blob) ?? null
+
+  // What this user may do here (the server checks the same rules).
+  const editable = canEditReport(report, userId)
+  const statusEditable = canChangeStatus(role)
+  const photoAllowed = canAddPhoto(report, userId, role)
 
   // "Resolved" first asks for the "after" photo; the other steps save at once.
   function handleStatusChange(status) {
@@ -136,11 +148,16 @@ export default function ReportDetailScreen() {
         <ul className={styles.photos}>
           {photos.map((photo, index) => (
             <li key={photo.id} className={styles.photo}>
-              <BlobImage
-                blob={photo.blob}
-                alt={`${photo.kind === 'after' ? 'After' : 'Before'} photo, ${index + 1} of ${photos.length}`}
-                className={styles.image}
-              />
+              {photo.blob ? (
+                <BlobImage
+                  blob={photo.blob}
+                  alt={`${photo.kind === 'after' ? 'After' : 'Before'} photo, ${index + 1} of ${photos.length}`}
+                  className={styles.image}
+                />
+              ) : (
+                // A photo from the server whose file has not arrived yet.
+                <p className={styles.photoPending}>Photo downloading…</p>
+              )}
               <p className={styles.caption}>{describePhoto(photo)}</p>
             </li>
           ))}
@@ -149,18 +166,22 @@ export default function ReportDetailScreen() {
         <p className={styles.noPhotos}>No photos attached.</p>
       )}
 
-      {/* Without a live camera the edit form has the file picker. */}
-      {isCameraSupported() ? (
-        <button type="button" className={controls.button} onClick={() => setCameraFor('add')}>
-          <Camera aria-hidden="true" size={18} />
-          Take photo
-        </button>
-      ) : (
-        <Link to={editPath} className={controls.button}>
-          <Upload aria-hidden="true" size={18} />
-          Upload photo
-        </Link>
-      )}
+      {/* Without a live camera the edit form has the file picker. An "after"
+          photo needs the camera (or the resolve sheet's upload). */}
+      {photoAllowed &&
+        (isCameraSupported() ? (
+          <button type="button" className={controls.button} onClick={() => setCameraFor('add')}>
+            <Camera aria-hidden="true" size={18} />
+            Take photo
+          </button>
+        ) : (
+          editable && (
+            <Link to={editPath} className={controls.button}>
+              <Upload aria-hidden="true" size={18} />
+              Upload photo
+            </Link>
+          )
+        ))}
 
       {cameraFor && (
         <EvidenceCamera
@@ -181,15 +202,29 @@ export default function ReportDetailScreen() {
         <div className={styles.badges}>
           <CategoryChip category={report.category} />
           <StatusBadge status={report.status} />
-          <SyncBadge syncStatus={report.syncStatus} />
+          <SyncBadge syncStatus={report.syncStatus} syncError={report.syncError} />
         </div>
+        {report.syncError && (
+          <p className={styles.syncError} role="status">
+            {report.syncError} This device now shows the server&apos;s version.
+          </p>
+        )}
       </header>
 
       {report.description && <p className={styles.description}>{report.description}</p>}
 
       <section className={styles.section}>
         <h2 className={styles.subheading}>Status</h2>
-        <StatusStepper status={report.status} onChange={handleStatusChange} />
+        <StatusStepper
+          status={report.status}
+          onChange={handleStatusChange}
+          readOnly={!statusEditable}
+        />
+        {!statusEditable && (
+          <p className={styles.hint}>
+            Only the Estates team changes the status. Their updates appear here.
+          </p>
+        )}
       </section>
 
       <ResolveDialog
@@ -238,21 +273,33 @@ export default function ReportDetailScreen() {
         </dl>
       </section>
 
-      <div className={styles.actions}>
-        <Link to={editPath} className={controls.button}>
-          <Pencil aria-hidden="true" size={18} />
-          Edit
-        </Link>
-        <button type="button" className={controls.danger} onClick={() => setConfirmingDelete(true)}>
-          <Trash2 aria-hidden="true" size={18} />
-          Delete
-        </button>
-      </div>
+      {editable ? (
+        <div className={styles.actions}>
+          <Link to={editPath} className={controls.button}>
+            <Pencil aria-hidden="true" size={18} />
+            Edit
+          </Link>
+          <button
+            type="button"
+            className={controls.danger}
+            onClick={() => setConfirmingDelete(true)}
+          >
+            <Trash2 aria-hidden="true" size={18} />
+            Delete
+          </button>
+        </div>
+      ) : (
+        <p className={styles.hint}>
+          {isMine(report, userId)
+            ? 'Work on this report has started, so it can no longer be edited or deleted.'
+            : 'Reported by someone else. Only they can edit it while it is new.'}
+        </p>
+      )}
 
       <ConfirmDialog
         open={confirmingDelete}
         title="Delete this report?"
-        message="The report and its photos will be removed from this device. This cannot be undone."
+        message="The report and its photos will be deleted for everyone once the device is online. This cannot be undone."
         confirmLabel="Delete"
         onConfirm={handleDelete}
         onCancel={() => setConfirmingDelete(false)}

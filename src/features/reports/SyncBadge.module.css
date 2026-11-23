@@ -24,6 +24,10 @@
   color: var(--color-text-muted);
 }
 
+.rejected {
+  color: var(--color-danger);
+}
+
 /* Played once when the status changes on screen (pending → sent).
    The global prefers-reduced-motion rule switches it off. */
 .changed {

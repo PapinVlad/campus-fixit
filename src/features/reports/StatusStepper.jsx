@@ -4,7 +4,8 @@ import styles from './StatusStepper.module.css'
 
 // New → In progress → Resolved. Tapping a step sets that status;
 // going back is allowed so a mistake can be corrected.
-export default function StatusStepper({ status, onChange }) {
+// readOnly: shows the progress only (the user may not change the status).
+export default function StatusStepper({ status, onChange, readOnly = false }) {
   const currentIndex = STATUSES.findIndex((item) => item.id === status)
 
   return (
@@ -20,7 +21,7 @@ export default function StatusStepper({ status, onChange }) {
               className={styles.button}
               aria-current={isCurrent ? 'step' : undefined}
               data-done={isDone}
-              disabled={isCurrent}
+              disabled={isCurrent || readOnly}
               onClick={() => onChange(item.id)}
             >
               <span className={styles.marker} aria-hidden="true">

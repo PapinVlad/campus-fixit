@@ -2,6 +2,19 @@ import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
 import { AuthContext } from './authContext.js'
 
+// The last profile loaded, kept so the role is known when the app starts
+// offline (Estates must still see the status buttons). It is only used for
+// the same user id, so another account on the device never gets it.
+const PROFILE_KEY = 'campus-fixit:profile'
+
+function readSavedProfile() {
+  try {
+    return JSON.parse(localStorage.getItem(PROFILE_KEY))
+  } catch {
+    return null
+  }
+}
+
 // Follows the Supabase session and shares it with the whole app.
 export default function AuthProvider({ children }) {
   const [auth, setAuth] = useState({
@@ -11,7 +24,7 @@ export default function AuthProvider({ children }) {
   // The profile row and whose it is: { userId, data }. data === null means
   // the server returned no row: RLS hides profiles from an email that is not
   // allowed, so the account is signed in but may not use the app.
-  const [loadedProfile, setLoadedProfile] = useState(null)
+  const [loadedProfile, setLoadedProfile] = useState(readSavedProfile)
 
   useEffect(() => {
     if (!supabase) return
@@ -48,6 +61,7 @@ export default function AuthProvider({ children }) {
         // works on the device; the role is simply not known yet.
         if (ignore || error) return
         setLoadedProfile({ userId, data })
+        localStorage.setItem(PROFILE_KEY, JSON.stringify({ userId, data }))
       })
 
     return () => {

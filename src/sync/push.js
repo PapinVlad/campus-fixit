@@ -1,0 +1,179 @@
+import { db } from '../db/db.js'
+import * as api from './api.js'
+import { backoffDelay, describeRejection, toSyncError } from './errors.js'
+import { photoPath, toNewReportRow, toPhotoRow, toReportContent } from './mappers.js'
+
+// Sends the outbox to the server, oldest entry first, one at a time.
+// Order matters (a report before its photos, a file before its photo row),
+// so the push stops at the first failure that may work later.
+//
+// Each sender returns what it sent (or null when there was nothing to send),
+// so finishEntry() can tell whether the user changed something meanwhile.
+
+async function findReport(uuid) {
+  return db.reports.where('uuid').equals(uuid).first()
+}
+
+async function sendSaveReport(entry, userId) {
+  const report = await findReport(entry.reportUuid)
+  // Deleted on the device since: the deleteReport entry later in the queue
+  // takes care of the server.
+  if (!report) return null
+  // Someone else's report: there is nothing of ours to send.
+  if (report.reporterId && report.reporterId !== userId) return null
+
+  // Reports made before sign-in (or before S4a-2) belong to nobody yet:
+  // the first sync gives them to the signed-in user.
+  if (!report.reporterId) await db.reports.update(report.id, { reporterId: userId })
+
+  let alreadyOnServer = report.onServer
+  if (!alreadyOnServer) {
+    const created = await api.insertReport(toNewReportRow(report, userId))
+    await db.reports.update(report.id, { onServer: true })
+    // A retry after a lost answer: the row is there, the edit may not be.
+    alreadyOnServer = !created
+  }
+
+  // 0 rows = the server has a newer edit (last write wins) or the report is
+  // locked; either way the server's copy stays and the next pull brings it.
+  if (alreadyOnServer) await api.updateReportContent(report.uuid, toReportContent(report))
+
+  return { updatedAt: report.updatedAt }
+}
+
+async function sendSetStatus(entry) {
+  if (entry.from === entry.to) return { to: entry.to }
+  // 0 rows = someone (Estates) changed the status first: the server wins,
+  // the next pull brings its value.
+  await api.compareAndSetStatus(entry.reportUuid, entry.from, entry.to)
+  return { to: entry.to }
+}
+
+async function sendUploadPhoto(entry, userId) {
+  const photo = await db.photos.where('uuid').equals(entry.photoUuid).first()
+  if (!photo || photo.onServer) return null
+
+  // The file first: a photo row must never point at a missing file.
+  await api.uploadPhotoFile(photoPath(entry.reportUuid, photo.uuid), photo.blob)
+  await api.insertPhotoRow(toPhotoRow(photo, entry.reportUuid, userId))
+  await db.photos.update(photo.id, { onServer: true })
+  return {}
+}
+
+async function sendDeletePhoto(entry) {
+  await api.removePhotoFiles([photoPath(entry.reportUuid, entry.photoUuid)])
+  await api.deletePhotoRow(entry.photoUuid)
+  return {}
+}
+
+async function sendDeleteReport(entry) {
+  // Files first: deleting the row removes the photo rows (cascade), but
+  // Storage files are not part of the database and would be left behind.
+  await api.removePhotoFiles(entry.photoUuids.map((uuid) => photoPath(entry.reportUuid, uuid)))
+  await api.deleteReportRow(entry.reportUuid)
+  return {}
+}
+
+const SENDERS = {
+  saveReport: sendSaveReport,
+  setStatus: sendSetStatus,
+  uploadPhoto: sendUploadPhoto,
+  deletePhoto: sendDeletePhoto,
+  deleteReport: sendDeleteReport,
+}
+
+// The server confirmed the entry. It is removed, unless the user changed the
+// same thing while it was being sent: then it stays to send the new version.
+async function finishEntry(entry, sent) {
+  await db.transaction('rw', db.outbox, db.reports, async () => {
+    const current = await db.outbox.get(entry.id)
+    if (!current) return
+
+    if (entry.op === 'saveReport' && sent) {
+      const report = await findReport(entry.reportUuid)
+      if (report && report.updatedAt > sent.updatedAt) {
+        await db.outbox.update(entry.id, { attempts: 0, nextAttemptAt: 0 })
+        return
+      }
+    }
+
+    if (entry.op === 'setStatus' && sent && current.to !== sent.to) {
+      // The server now has sent.to; the next try goes from there.
+      await db.outbox.update(entry.id, { from: sent.to, attempts: 0, nextAttemptAt: 0 })
+      return
+    }
+
+    await db.outbox.delete(entry.id)
+  })
+}
+
+// The server said no, and will say no again: drop the entry and tell the user
+// on the report. The next pull puts the server's version back.
+async function rejectEntry(entry, error) {
+  await db.transaction('rw', db.outbox, db.reports, async () => {
+    await db.outbox.delete(entry.id)
+    const report = await findReport(entry.reportUuid)
+    if (report) await db.reports.update(report.id, { syncError: describeRejection(entry.op, error) })
+  })
+}
+
+// A report becomes 'sent' only here: it was 'pending' and nothing of it is
+// left in the outbox, so the server has confirmed every change.
+// Returns how many reports were confirmed without an error.
+async function markConfirmedReports() {
+  return db.transaction('rw', db.reports, db.outbox, async () => {
+    const pending = await db.reports.where('syncStatus').equals('pending').toArray()
+    let confirmed = 0
+
+    for (const report of pending) {
+      if (!report.uuid) continue
+      const waiting = await db.outbox.where('reportUuid').equals(report.uuid).count()
+      if (waiting > 0) continue
+
+      await db.reports.update(report.id, { syncStatus: 'sent' })
+      if (!report.syncError) confirmed += 1
+    }
+    return confirmed
+  })
+}
+
+// Returns { sentCount, rejected, retryAt, error }:
+//   sentCount  reports confirmed in this run (for "N reports sent")
+//   retryAt    when the head of the queue may be tried again, or null
+//   error      the message of the failure that stopped the push, or null
+export async function pushOutbox({ userId, now = Date.now() }) {
+  const result = { rejected: 0, retryAt: null, error: null }
+
+  for (;;) {
+    const entry = await db.outbox.orderBy('id').first()
+    if (!entry) break
+
+    // Failed recently: wait for its backoff before trying again.
+    if (entry.nextAttemptAt > now) {
+      result.retryAt = entry.nextAttemptAt
+      break
+    }
+
+    try {
+      const sent = await SENDERS[entry.op](entry, userId)
+      await finishEntry(entry, sent)
+    } catch (thrown) {
+      const error = toSyncError(thrown)
+
+      if (error.transient) {
+        const attempts = entry.attempts + 1
+        const nextAttemptAt = now + backoffDelay(attempts)
+        await db.outbox.update(entry.id, { attempts, nextAttemptAt, lastError: error.message })
+        result.retryAt = nextAttemptAt
+        result.error = error.message
+        break
+      }
+
+      await rejectEntry(entry, error)
+      result.rejected += 1
+    }
+  }
+
+  const sentCount = await markConfirmedReports()
+  return { ...result, sentCount }
+}

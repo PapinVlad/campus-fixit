@@ -9,16 +9,13 @@ import ReportDetailScreen from '../features/reports/ReportDetailScreen.jsx'
 import ReportEditScreen from '../features/reports/ReportEditScreen.jsx'
 import ReportListScreen from '../features/reports/ReportListScreen.jsx'
 import SettingsScreen from '../features/settings/SettingsScreen.jsx'
+import { useAuth } from '../hooks/useAuth.js'
 import { useOnlineStatus } from '../hooks/useOnlineStatus.js'
-import { useSyncQueue } from '../hooks/useSyncQueue.js'
+import { useSync } from '../hooks/useSync.js'
 import { requestPersistentStorage } from '../lib/storage.js'
 import AppLayout from './AppLayout.jsx'
 
 export default function App() {
-  // Here, above the routes, so the banner and the queue work on every screen.
-  const { online } = useOnlineStatus()
-  const sentCount = useSyncQueue(online)
-
   // Once per start: ask the browser not to clear the app's data when the
   // device runs short of space. Chrome shows no prompt for this; it does
   // nothing when already granted or when the API is missing. Settings shows
@@ -29,6 +26,21 @@ export default function App() {
 
   return (
     <AuthProvider>
+      <AppContent />
+    </AuthProvider>
+  )
+}
+
+// Inside AuthProvider, so the sync knows who is signed in.
+function AppContent() {
+  const auth = useAuth()
+  // Here, above the routes, so the banner and the sync work on every screen.
+  const { online } = useOnlineStatus()
+  const signedInUserId = auth.status === 'signed_in' ? auth.user.id : null
+  const sentCount = useSync({ online, userId: signedInUserId })
+
+  return (
+    <>
       <OfflineBanner online={online} sentCount={sentCount} />
 
       {/* Every screen needs a signed-in UWS account. */}
@@ -49,6 +61,6 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AuthGate>
-    </AuthProvider>
+    </>
   )
 }

@@ -7,6 +7,7 @@ import AccountSection from './AccountSection.jsx'
 import RecipientEditor from './RecipientEditor.jsx'
 import styles from './SettingsScreen.module.css'
 import StorageSection from './StorageSection.jsx'
+import SyncSection from './SyncSection.jsx'
 
 export default function SettingsScreen() {
   const { recipients, loading } = useRecipients()
@@ -18,6 +19,8 @@ export default function SettingsScreen() {
       <h1 className={styles.heading}>Settings</h1>
 
       <AccountSection />
+
+      <SyncSection />
 
       <section className={styles.section}>
         <h2 className={styles.subheading}>Who gets each category</h2>

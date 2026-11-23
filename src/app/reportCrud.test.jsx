@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { db } from '../db/db.js'
 import { createReport } from '../db/reportsRepository.js'
+import { signInAsEstates } from '../test/mockSupabase.js'
 import App from './App.jsx'
 
 function renderAt(path) {
@@ -72,6 +73,8 @@ describe('Report CRUD through the UI', () => {
   })
 
   it('changes the status from the detail screen', async () => {
+    // Only the Estates team may change a status.
+    signInAsEstates()
     const user = userEvent.setup()
     const id = await createReport({ title: 'Broken street light', category: 'lighting' })
     renderAt(`/reports/${id}`)

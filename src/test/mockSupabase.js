@@ -28,6 +28,14 @@ export function setFakeProfile(profile, error = null) {
   state.profileError = error
 }
 
+// The signed-in user is in the Estates team. The profile is also put where
+// AuthProvider keeps the last one, so the role is known at the first render.
+export function signInAsEstates() {
+  const profile = { ...TEST_PROFILE, role: 'estates' }
+  setFakeProfile(profile)
+  localStorage.setItem('campus-fixit:profile', JSON.stringify({ userId: TEST_USER.id, data: profile }))
+}
+
 // Sends an auth event to every subscriber, like supabase-js does.
 export function emitAuthEvent(event, session = state.session) {
   state.session = session

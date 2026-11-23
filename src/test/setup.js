@@ -2,8 +2,14 @@
 import '@testing-library/jest-dom/vitest'
 // Node has no IndexedDB: this installs an in-memory one for Dexie to use.
 import 'fake-indexeddb/auto'
-import { beforeEach, vi } from 'vitest'
+import { afterEach, beforeEach, vi } from 'vitest'
+import { whenSyncIdle } from '../sync/syncEngine.js'
 import { resetFakeSupabase } from './mockSupabase.js'
+
+// A sync started by one test must not write into the next test's database.
+afterEach(async () => {
+  await whenSyncIdle()
+})
 
 // No test talks to the real Supabase: every test gets the fake client from
 // mockSupabase.js, with a signed-in student by default.
@@ -12,8 +18,19 @@ vi.mock('../lib/supabase.js', async () => {
   return { supabase: fakeSupabase, isSupabaseConfigured: true }
 })
 
-beforeEach(() => {
+// The sync engine talks to the server only through src/sync/api.js: every
+// test gets the in-memory server from fakeSyncServer.js instead.
+vi.mock('../sync/api.js', async () => {
+  const { fakeApi } = await import('./fakeSyncServer.js')
+  return fakeApi
+})
+
+beforeEach(async () => {
+  // AuthProvider keeps the last profile there; each test starts without one.
+  globalThis.localStorage?.clear()
   resetFakeSupabase()
+  const { fakeServer } = await import('./fakeSyncServer.js')
+  fakeServer.reset()
 })
 
 // jsdom does not implement the <dialog> methods, so tests get a minimal version.

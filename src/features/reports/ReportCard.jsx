@@ -24,7 +24,7 @@ export default function ReportCard({ report }) {
         <div className={styles.badges}>
           <CategoryChip category={report.category} />
           <StatusBadge status={report.status} />
-          <SyncBadge syncStatus={report.syncStatus} />
+          <SyncBadge syncStatus={report.syncStatus} syncError={report.syncError} />
         </div>
         <time className={styles.time} dateTime={new Date(report.createdAt).toISOString()}>
           {formatRelativeTime(report.createdAt)}

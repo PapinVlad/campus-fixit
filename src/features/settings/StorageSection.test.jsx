@@ -122,7 +122,8 @@ describe('Settings: backup', () => {
         version: 1,
         reports: [
           existing,
-          { ...existing, id: 50, createdAt: existing.createdAt + 1, title: 'From the backup' },
+          // Another report: its own id, uuid and creation time.
+          { ...existing, id: 50, uuid: crypto.randomUUID(), createdAt: existing.createdAt + 1, title: 'From the backup' },
         ],
         photos: [],
       }),
@@ -131,7 +132,8 @@ describe('Settings: backup', () => {
     expect(
       await screen.findByText('Import finished: 1 added, 0 updated, 1 unchanged.'),
     ).toBeInTheDocument()
-    expect((await db.reports.get(50)).title).toBe('From the backup')
+    // Added as a new report of this user: the file's id is not kept.
+    expect(await db.reports.filter((report) => report.title === 'From the backup').count()).toBe(1)
   })
 
   it('refuses a file that is not a backup and changes nothing', async () => {

@@ -1,6 +1,9 @@
-import { useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { saveReportEdit } from '../../db/reportsRepository.js'
+import { useAuth } from '../../hooks/useAuth.js'
 import { useReport } from '../../hooks/useReport.js'
+import { canEditReport } from '../../lib/permissions.js'
+import controls from '../../styles/controls.module.css'
 import styles from './ReportEditScreen.module.css'
 import ReportForm from './ReportForm.jsx'
 import ReportNotFound from './ReportNotFound.jsx'
@@ -9,11 +12,25 @@ export default function ReportEditScreen() {
   const { id } = useParams()
   const navigate = useNavigate()
   const { report, photos, loading } = useReport(id)
+  const auth = useAuth()
 
   if (loading) return null
   if (!report) return <ReportNotFound />
 
   const detailPath = `/reports/${report.id}`
+
+  // The Edit button is hidden then, but the address can still be typed.
+  if (!canEditReport(report, auth?.user?.id ?? null)) {
+    return (
+      <section className={styles.screen}>
+        <h1 className={styles.heading}>This report can no longer be edited</h1>
+        <p>Only the person who reported it can edit it, and only while it is new.</p>
+        <Link to={detailPath} className={controls.button}>
+          Back to the report
+        </Link>
+      </section>
+    )
+  }
   // The saved location; null lets the form offer "Set on map".
   const savedLocation =
     report.lat !== null && report.lng !== null

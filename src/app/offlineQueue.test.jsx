@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { db } from '../db/db.js'
 import { createReport } from '../db/reportsRepository.js'
+import { signInAsEstates } from '../test/mockSupabase.js'
 import App from './App.jsx'
 
 // navigator.onLine is read-only, so the test replaces the property.
@@ -76,7 +77,7 @@ describe('Offline queue', () => {
     expect((await db.reports.toArray())[0].syncStatus).toBe('pending')
   })
 
-  it('saves a report made online as "Sent"', async () => {
+  it('saves a report made online as "Sent" once the server confirms it', async () => {
     const user = userEvent.setup()
     renderAt('/capture')
 
@@ -88,6 +89,7 @@ describe('Offline queue', () => {
   })
 
   it('puts a sent report back in the queue when its status is changed offline', async () => {
+    signInAsEstates()
     const user = userEvent.setup()
     const id = await createReport({ title: 'Broken street light', category: 'lighting' })
     renderAt(`/reports/${id}`)
@@ -122,10 +124,8 @@ describe('Offline queue', () => {
 
   it('flips the badge to "Sent" and says so when the connection returns', async () => {
     setOnLine(false)
-    await createReport({ title: 'Broken street light', category: 'lighting' }, [], {
-      online: false,
-    })
-    await createReport({ title: 'Overflowing bin', category: 'litter' }, [], { online: false })
+    await createReport({ title: 'Broken street light', category: 'lighting' })
+    await createReport({ title: 'Overflowing bin', category: 'litter' })
     renderAt('/reports')
     expect(await screen.findAllByText('Waiting to send')).toHaveLength(2)
 
@@ -137,9 +137,7 @@ describe('Offline queue', () => {
   })
 
   it('sends reports left over from an earlier offline session when the app starts online', async () => {
-    await createReport({ title: 'Broken street light', category: 'lighting' }, [], {
-      online: false,
-    })
+    await createReport({ title: 'Broken street light', category: 'lighting' })
 
     renderAt('/reports')
 

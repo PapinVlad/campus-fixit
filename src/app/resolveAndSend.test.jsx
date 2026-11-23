@@ -6,6 +6,7 @@ import { db } from '../db/db.js'
 import { saveRecipient } from '../db/recipientsRepository.js'
 import { createReport, getReport } from '../db/reportsRepository.js'
 import { preparePhoto } from '../lib/compressImage.js'
+import { signInAsEstates } from '../test/mockSupabase.js'
 import App from './App.jsx'
 
 // Compressing a photo needs a real canvas, which jsdom does not have.
@@ -51,6 +52,11 @@ afterEach(() => {
 })
 
 describe('Mark resolved', () => {
+  // Resolving is the Estates team's job.
+  beforeEach(() => {
+    signInAsEstates()
+  })
+
   it('asks for an "after" photo instead of changing the status at once', async () => {
     const user = userEvent.setup()
     const id = await createLightReport()

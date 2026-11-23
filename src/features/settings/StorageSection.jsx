@@ -1,6 +1,7 @@
 import { Download, ShieldCheck, Upload } from 'lucide-react'
 import { useState } from 'react'
 import { exportBackup, importBackup } from '../../db/backupRepository.js'
+import { useAuth } from '../../hooks/useAuth.js'
 import { useStorageStatus } from '../../hooks/useStorageStatus.js'
 import { backupFileName, downloadJson } from '../../lib/backup.js'
 import { formatBytes } from '../../lib/storage.js'
@@ -15,6 +16,8 @@ function count(number, noun) {
 // a backup file as the safety net (export) with the way back (import).
 export default function StorageSection() {
   const storage = useStorageStatus()
+  // Imported reports become the signed-in user's (null outside AuthProvider).
+  const userId = useAuth()?.user?.id ?? null
   // What the last export / import did: { kind: 'idle' | 'working' | 'done' | 'error', text }
   const [backup, setBackup] = useState({ kind: 'idle', text: '' })
 
@@ -40,7 +43,7 @@ export default function StorageSection() {
 
     setBackup({ kind: 'working', text: 'Importing…' })
     try {
-      const result = await importBackup(JSON.parse(await file.text()))
+      const result = await importBackup(JSON.parse(await file.text()), { userId })
       setBackup({
         kind: 'done',
         text: `Import finished: ${result.added} added, ${result.updated} updated, ${result.skipped} unchanged.`,
@@ -62,7 +65,8 @@ export default function StorageSection() {
     <section className={styles.section}>
       <h2 className={styles.subheading}>Your data</h2>
       <p className={styles.intro}>
-        Reports and photos are stored on this device only. Make a backup file from time to time.
+        Reports and photos are kept on this device and sent to the server when you are online. A
+        backup file is a second copy that you keep yourself; imported reports become yours.
       </p>
 
       {storage.status === 'unsupported' && (

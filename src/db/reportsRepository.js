@@ -1,17 +1,28 @@
 import { distanceMetres } from '../lib/location.js'
+import { enqueue } from '../sync/outbox.js'
+import {
+  deletePhotoEntry,
+  deleteReportEntry,
+  saveReportEntry,
+  setStatusEntry,
+  uploadPhotoEntry,
+} from '../sync/outboxEntries.js'
 import { db } from './db.js'
 
 // All writes to reports and photos go through these functions.
 // Components never import `db` directly.
+//
+// Every write also puts an entry in the outbox, in the same transaction:
+// the sync engine (src/sync) sends it to the server later. Until the server
+// confirms, the report is 'pending'; only the sync engine sets 'sent'.
 
-// The fields every write to a report gets: a fresh updatedAt and, when the
-// device is offline, a place in the queue ('pending'). An online write leaves
-// syncStatus alone, so a report that is already waiting keeps waiting until
-// sendPendingReports() runs. This is the one place that decides it.
-// `!== false`: where the browser cannot tell, the write counts as online.
-function touch(online = navigator.onLine !== false) {
-  const updatedAt = Date.now()
-  return online ? { updatedAt } : { updatedAt, syncStatus: 'pending' }
+// The tables every write transaction needs.
+const WRITE_TABLES = [db.reports, db.photos, db.outbox]
+
+// The fields every write to a report gets: a fresh updatedAt (it decides
+// "last write wins" on the server), a place in the queue, and no old error.
+function touch() {
+  return { updatedAt: Date.now(), syncStatus: 'pending', syncError: null }
 }
 
 // 'gps' unless the caller says otherwise ('manual' = a point picked on the map).
@@ -43,6 +54,7 @@ function buildPhotoRecord(
   },
 ) {
   return {
+    uuid: crypto.randomUUID(),
     reportId,
     kind,
     source,
@@ -59,15 +71,41 @@ function buildPhotoRecord(
     headingAbsolute,
     needsCalibration,
     tilt,
+    onServer: false,
+    needsDownload: false,
   }
+}
+
+// Adds photo rows and queues their upload. Inside a write transaction.
+async function addPhotos(reportId, reportUuid, photos) {
+  const ids = []
+  for (const photo of photos) {
+    const record = buildPhotoRecord(reportId, photo)
+    ids.push(await db.photos.add(record))
+    await enqueue(uploadPhotoEntry(reportUuid, record.uuid))
+  }
+  return ids
+}
+
+// Removes photo rows and queues their removal on the server.
+async function removePhotos(reportUuid, photoIds) {
+  const photos = (await db.photos.bulkGet(photoIds)).filter(Boolean)
+  await db.photos.bulkDelete(photos.map((photo) => photo.id))
+  for (const photo of photos) {
+    await enqueue(deletePhotoEntry(reportUuid, photo.uuid))
+  }
+}
+
+async function getExistingReport(id) {
+  const report = await db.reports.get(id)
+  if (!report) throw new Error(`Report ${id} not found`)
+  return report
 }
 
 // Saves a report together with its photos. One transaction: if a photo
 // cannot be saved (e.g. storage is full), the report is not saved either.
 // Location and camera direction are null when they could not be recorded.
-// A report saved without a connection waits in the queue ('pending') until
-// sendPendingReports() runs. `online` is only passed by tests; normally
-// touch() reads navigator.onLine.
+// reporterId stays null: the first sync gives the report to the signed-in user.
 export async function createReport(
   {
     title,
@@ -83,19 +121,24 @@ export async function createReport(
     tilt = null,
   },
   photos = [],
-  { online } = {},
 ) {
-  const stamp = touch(online)
+  const stamp = touch()
 
-  return db.transaction('rw', db.reports, db.photos, async () => {
+  return db.transaction('rw', WRITE_TABLES, async () => {
+    const uuid = crypto.randomUUID()
     const reportId = await db.reports.add({
+      uuid,
+      reporterId: null,
+      onServer: false,
       title,
       description,
       category,
       status: 'new',
-      syncStatus: 'sent',
       createdAt: stamp.updatedAt,
       resolvedAt: null,
+      resolvedBy: null,
+      assignedTo: null,
+      duplicateOf: null,
       lat,
       lng,
       accuracy,
@@ -104,11 +147,12 @@ export async function createReport(
       headingAbsolute,
       needsCalibration,
       tilt,
-      // Last: adds updatedAt and, offline, replaces 'sent' with 'pending'.
       ...stamp,
     })
 
-    await db.photos.bulkAdd(photos.map((photo) => buildPhotoRecord(reportId, photo)))
+    // The report entry first: the server needs the report before its photos.
+    await enqueue(saveReportEntry(uuid))
+    await addPhotos(reportId, uuid, photos)
 
     return reportId
   })
@@ -118,70 +162,83 @@ export async function getReport(id) {
   return db.reports.get(id)
 }
 
+// Changes content fields (title, description, category, location).
 export async function updateReport(id, changes) {
-  return db.reports.update(id, { ...changes, ...touch() })
+  return db.transaction('rw', WRITE_TABLES, async () => {
+    const report = await getExistingReport(id)
+    await db.reports.update(id, { ...changes, ...touch() })
+    await enqueue(saveReportEntry(report.uuid))
+  })
 }
 
 // Saves an edit in one transaction: the changed fields, the photos removed
 // in the form and the photos added in the form. If any step fails, none apply.
 export async function saveReportEdit(id, fields, { newPhotos = [], removedPhotoIds = [] } = {}) {
-  return db.transaction('rw', db.reports, db.photos, async () => {
-    // update() returns 0 for a missing report instead of throwing.
-    const updated = await db.reports.update(id, { ...fields, ...touch() })
-    if (updated === 0) throw new Error(`Report ${id} not found`)
+  return db.transaction('rw', WRITE_TABLES, async () => {
+    const report = await getExistingReport(id)
+    await db.reports.update(id, { ...fields, ...touch() })
+    await enqueue(saveReportEntry(report.uuid))
 
-    await db.photos.bulkDelete(removedPhotoIds)
-    await db.photos.bulkAdd(newPhotos.map((photo) => buildPhotoRecord(id, photo)))
+    await removePhotos(report.uuid, removedPhotoIds)
+    await addPhotos(id, report.uuid, newPhotos)
   })
 }
 
+// The status is the server's to decide (only Estates may change it), so it
+// travels as its own entry: "from → to", refused if the server moved on.
 export async function setStatus(id, status) {
-  return db.reports.update(id, {
-    status,
-    resolvedAt: status === 'resolved' ? Date.now() : null,
-    ...touch(),
+  return db.transaction('rw', WRITE_TABLES, async () => {
+    const report = await getExistingReport(id)
+    await db.reports.update(id, {
+      status,
+      resolvedAt: status === 'resolved' ? Date.now() : null,
+      ...touch(),
+    })
+    await enqueue(setStatusEntry(report.uuid, report.status, status))
   })
 }
 
 // "Mark resolved": the "after" photo (optional) and the new status are saved
 // in one transaction, so a report is never resolved with a half-saved photo.
 export async function resolveReport(id, afterPhoto = null) {
-  return db.transaction('rw', db.reports, db.photos, async () => {
-    const updated = await db.reports.update(id, {
+  return db.transaction('rw', WRITE_TABLES, async () => {
+    const report = await getExistingReport(id)
+    await db.reports.update(id, {
       status: 'resolved',
       resolvedAt: Date.now(),
       ...touch(),
     })
-    if (updated === 0) throw new Error(`Report ${id} not found`)
+    await enqueue(setStatusEntry(report.uuid, report.status, 'resolved'))
 
-    if (afterPhoto) {
-      await db.photos.add(buildPhotoRecord(id, { ...afterPhoto, kind: 'after' }))
-    }
+    if (afterPhoto) await addPhotos(id, report.uuid, [{ ...afterPhoto, kind: 'after' }])
   })
-}
-
-// The offline queue. There is no server yet, so "sending" is simulated:
-// every report that was waiting is marked as sent. Returns how many changed.
-// A real upload would go here, one report at a time. Anything written
-// offline (new report, edit, status, photo) is found through 'pending'.
-export async function sendPendingReports() {
-  return db.reports.where('syncStatus').equals('pending').modify({ syncStatus: 'sent' })
 }
 
 // Cascade delete: the report and its photos go in one transaction,
 // so a failure halfway cannot leave photos without a report.
 export async function deleteReport(id) {
-  return db.transaction('rw', db.reports, db.photos, async () => {
-    await db.photos.where('reportId').equals(id).delete()
+  return db.transaction('rw', WRITE_TABLES, async () => {
+    const report = await db.reports.get(id)
+    if (!report) return
+
+    const photos = await db.photos.where('reportId').equals(id).toArray()
+    await db.photos.bulkDelete(photos.map((photo) => photo.id))
     await db.reports.delete(id)
+    await enqueue(
+      deleteReportEntry(
+        report.uuid,
+        photos.map((photo) => photo.uuid),
+      ),
+    )
   })
 }
 
 // A new photo changes its report, so the report is touched in the same
-// transaction (offline, that puts it in the queue).
+// transaction (it waits for the server until the photo is uploaded).
 export async function addPhoto(reportId, photo) {
-  return db.transaction('rw', db.reports, db.photos, async () => {
-    const photoId = await db.photos.add(buildPhotoRecord(reportId, photo))
+  return db.transaction('rw', WRITE_TABLES, async () => {
+    const report = await getExistingReport(reportId)
+    const [photoId] = await addPhotos(reportId, report.uuid, [photo])
     await db.reports.update(reportId, touch())
     return photoId
   })
@@ -192,17 +249,19 @@ export async function getPhotosForReport(reportId) {
 }
 
 export async function deletePhoto(id) {
-  return db.transaction('rw', db.reports, db.photos, async () => {
+  return db.transaction('rw', WRITE_TABLES, async () => {
     const photo = await db.photos.get(id)
     if (!photo) return
 
-    await db.photos.delete(id)
+    const report = await db.reports.get(photo.reportId)
+    await removePhotos(report.uuid, [id])
     await db.reports.update(photo.reportId, touch())
   })
 }
 
 // Duplicate check for a new report: the nearest report of the same category
-// that is not resolved yet and lies within `radiusM` metres.
+// that is not resolved yet and lies within `radiusM` metres. Since S4a-2 this
+// includes reports by other people that the sync has brought in.
 // Returns { report, distance } (distance in metres) or null.
 export async function findNearbyOpenReport({ category, lat, lng }, radiusM = 25) {
   if (lat === null || lng === null) return null
@@ -211,7 +270,7 @@ export async function findNearbyOpenReport({ category, lat, lng }, radiusM = 25)
   let nearest = null
 
   for (const report of sameCategory) {
-    if (report.status === 'resolved' || report.lat === null || report.lng === null) continue
+    if (report.status === 'resolved' || report.lat == null || report.lng == null) continue
 
     const distance = distanceMetres({ lat, lng }, report)
     if (distance <= radiusM && (nearest === null || distance < nearest.distance)) {

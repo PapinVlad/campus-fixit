@@ -4,7 +4,9 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { exportBackup, importBackup } from './backupRepository.js'
 import { db } from './db.js'
-import { createReport, getPhotosForReport, getReport, updateReport } from './reportsRepository.js'
+import { pushOutbox } from '../sync/push.js'
+import { fakeServer } from '../test/fakeSyncServer.js'
+import { createReport, getPhotosForReport, getReport, setStatus, updateReport } from './reportsRepository.js'
 
 function fakePhoto(text = 'full-size') {
   return {
@@ -35,7 +37,7 @@ describe('exportBackup', () => {
 
     const backup = await exportAsFile()
 
-    expect(backup).toMatchObject({ app: 'campus-fixit', version: 1 })
+    expect(backup).toMatchObject({ app: 'campus-fixit', version: 2 })
     expect(backup.reports).toHaveLength(2)
     expect(backup.photos).toHaveLength(2)
     expect(backup.photos[0].reportId).toBe(id)
@@ -176,7 +178,7 @@ describe('importBackup', () => {
   })
 
   it('keeps an offline edit waiting after a round trip', async () => {
-    const id = await createReport(brokenLight, [], { online: false })
+    const id = await createReport(brokenLight)
     await updateReport(id, { title: 'Street light flickering' })
     const backup = await exportAsFile()
     await wipe()
@@ -184,5 +186,99 @@ describe('importBackup', () => {
     await importBackup(backup)
 
     expect((await getReport(id)).syncStatus).toBe('pending')
+  })
+})
+
+describe('importBackup goes through the outbox (S4a-2)', () => {
+  const ME = 'user-1'
+
+  // A backup as another device (or another user) would have written it.
+  async function backupFromElsewhere(build) {
+    await build()
+    const backup = await exportAsFile()
+    await wipe()
+    return backup
+  }
+
+  it('gives an imported report a new uuid and no owner, and queues it like a new write', async () => {
+    const backup = await backupFromElsewhere(() => createReport(brokenLight, [fakePhoto()]))
+    backup.reports[0].reporterId = 'someone-else'
+    backup.reports[0].onServer = true
+    backup.reports[0].syncStatus = 'sent'
+
+    await importBackup(backup, { userId: ME })
+
+    const [report] = await db.reports.toArray()
+    expect(report.uuid).not.toBe(backup.reports[0].uuid)
+    expect(report).toMatchObject({ reporterId: null, onServer: false, syncStatus: 'pending' })
+    const [photo] = await db.photos.toArray()
+    expect(photo.uuid).not.toBe(backup.photos[0].uuid)
+    const ops = (await db.outbox.orderBy('id').toArray()).map((entry) => entry.op)
+    expect(ops).toEqual(['saveReport', 'uploadPhoto'])
+  })
+
+  it('is sent to the server as a new report owned by the signed-in user', async () => {
+    const backup = await backupFromElsewhere(() => createReport(brokenLight, [fakePhoto()]))
+    backup.reports[0].reporterId = 'someone-else'
+
+    await importBackup(backup, { userId: ME })
+    await pushOutbox({ userId: ME })
+
+    const [report] = await db.reports.toArray()
+    expect(report).toMatchObject({ reporterId: ME, syncStatus: 'sent' })
+    const row = fakeServer.reports.get(report.uuid)
+    expect(row).toMatchObject({ reporter_id: ME, status: 'new', title: 'Broken street light' })
+    // The other user's id from the file never reached the server.
+    expect(fakeServer.reports.has(backup.reports[0].uuid)).toBe(false)
+    expect(fakeServer.photos.size).toBe(1)
+  })
+
+  it('queues a status other than "new" as its own change, for the server to accept or refuse', async () => {
+    const backup = await backupFromElsewhere(async () => {
+      const id = await createReport(brokenLight)
+      await setStatus(id, 'resolved')
+    })
+
+    await importBackup(backup, { userId: ME })
+
+    const statusEntry = (await db.outbox.toArray()).find((entry) => entry.op === 'setStatus')
+    expect(statusEntry).toMatchObject({ from: 'new', to: 'resolved' })
+  })
+
+  it("never overwrites someone else's report on this device: the file's copy is added as new", async () => {
+    const id = await createReport(brokenLight)
+    const backup = await exportAsFile()
+    backup.reports[0].title = 'Changed in the file'
+    backup.reports[0].updatedAt += 1000
+    // Since the export, the report turned out to be someone else's.
+    await db.reports.update(id, { reporterId: 'someone-else' })
+
+    const result = await importBackup(backup, { userId: ME })
+
+    expect(result).toEqual({ added: 1, updated: 0, skipped: 0 })
+    expect((await getReport(id)).title).toBe('Broken street light')
+    expect(await db.reports.count()).toBe(2)
+  })
+
+  it('updating my own report queues the edit, the old photos out and the new ones in', async () => {
+    const id = await createReport(brokenLight, [fakePhoto('old')])
+    const backup = await exportAsFile()
+    backup.reports[0].updatedAt += 1000
+    await db.outbox.clear()
+
+    await importBackup(backup, { userId: ME })
+
+    const ops = (await db.outbox.orderBy('id').toArray()).map((entry) => entry.op)
+    expect(ops).toEqual(['saveReport', 'deletePhoto', 'uploadPhoto'])
+    expect((await getReport(id)).syncStatus).toBe('pending')
+  })
+
+  it('skips photos that were never downloaded when exporting', async () => {
+    const id = await createReport(brokenLight, [fakePhoto()])
+    await db.photos.add({ reportId: id, uuid: crypto.randomUUID(), blob: null, thumb: null, needsDownload: true })
+
+    const backup = await exportAsFile()
+
+    expect(backup.photos).toHaveLength(1)
   })
 })

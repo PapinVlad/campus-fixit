@@ -2,7 +2,7 @@
 // The data layer has no DOM. Node's own Blob survives the copy into
 // fake-indexeddb; the jsdom Blob does not (it comes back as an empty object).
 import 'fake-indexeddb/auto'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { db } from './db.js'
 import {
   addPhoto,
@@ -14,7 +14,6 @@ import {
   getReport,
   resolveReport,
   saveReportEdit,
-  sendPendingReports,
   setStatus,
   updateReport,
 } from './reportsRepository.js'
@@ -52,7 +51,7 @@ describe('createReport', () => {
       description: 'Car park B, near the entrance',
       category: 'lighting',
       status: 'new',
-      syncStatus: 'sent',
+      syncStatus: 'pending',
       resolvedAt: null,
       lat: null,
       lng: null,
@@ -293,151 +292,103 @@ describe('photos', () => {
   })
 })
 
-describe('offline queue', () => {
-  it("marks a report saved without a connection as 'pending'", async () => {
-    const id = await createReport(brokenLight, [], { online: false })
+describe('every write joins the outbox (S4a-2)', () => {
+  // The operations queued for one report, oldest first.
+  async function queuedOps(reportId) {
+    const { uuid } = await getReport(reportId)
+    return (await db.outbox.where('reportUuid').equals(uuid).sortBy('id')).map((entry) => entry.op)
+  }
 
-    expect((await getReport(id)).syncStatus).toBe('pending')
-  })
-
-  it("marks a report saved with a connection as 'sent'", async () => {
-    const id = await createReport(brokenLight, [], { online: true })
-
-    expect((await getReport(id)).syncStatus).toBe('sent')
-  })
-
-  it('sends every pending report and says how many', async () => {
-    const first = await createReport(brokenLight, [], { online: false })
-    const second = await createReport(brokenLight, [], { online: false })
-    await createReport(brokenLight)
-
-    expect(await sendPendingReports()).toBe(2)
-
-    expect((await getReport(first)).syncStatus).toBe('sent')
-    expect((await getReport(second)).syncStatus).toBe('sent')
-  })
-
-  it('does nothing when the queue is empty, and leaves old local reports alone', async () => {
-    const id = await createReport(brokenLight)
-    await db.reports.update(id, { syncStatus: 'local' })
-
-    expect(await sendPendingReports()).toBe(0)
-
-    expect((await getReport(id)).syncStatus).toBe('local')
-  })
-})
-
-// The repository reads navigator.onLine itself; the test replaces the object.
-function goOffline() {
-  vi.stubGlobal('navigator', { onLine: false })
-}
-
-describe('writes made offline', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
-  // A report that was already sent, then the connection drops.
-  async function sentReportThenOffline(photos = []) {
+  // A report the server has confirmed: its outbox is empty, it is 'sent'.
+  async function confirmedReport(photos = []) {
     const id = await createReport(brokenLight, photos)
-    expect((await getReport(id)).syncStatus).toBe('sent')
-    goOffline()
+    await db.outbox.clear()
+    await db.reports.update(id, { syncStatus: 'sent' })
     return id
   }
 
-  it('queues a new report', async () => {
-    goOffline()
+  it('a new report waits for the server, online or not', async () => {
+    const id = await createReport(brokenLight, [fakePhoto()])
 
-    const id = await createReport(brokenLight)
-
-    expect((await getReport(id)).syncStatus).toBe('pending')
+    const report = await getReport(id)
+    expect(report).toMatchObject({ syncStatus: 'pending', onServer: false, reporterId: null })
+    expect(report.uuid).toMatch(/^[0-9a-f-]{36}$/)
+    expect(await queuedOps(id)).toEqual(['saveReport', 'uploadPhoto'])
   })
 
-  it('queues an edited field', async () => {
-    const id = await sentReportThenOffline()
+  it('an edited field queues the report again', async () => {
+    const id = await confirmedReport()
 
     await updateReport(id, { title: 'Street light flickering' })
 
     expect((await getReport(id)).syncStatus).toBe('pending')
+    expect(await queuedOps(id)).toEqual(['saveReport'])
   })
 
-  it('queues an edit saved from the form', async () => {
-    const id = await sentReportThenOffline()
+  it('an edit from the form queues the report, the removed and the added photos', async () => {
+    const id = await confirmedReport([fakePhoto()])
+    const [oldPhoto] = await getPhotosForReport(id)
 
-    await saveReportEdit(id, { title: 'Street light flickering' }, { newPhotos: [fakePhoto()] })
+    await saveReportEdit(
+      id,
+      { title: 'Street light flickering' },
+      { newPhotos: [fakePhoto()], removedPhotoIds: [oldPhoto.id] },
+    )
 
-    expect((await getReport(id)).syncStatus).toBe('pending')
+    expect(await queuedOps(id)).toEqual(['saveReport', 'deletePhoto', 'uploadPhoto'])
   })
 
-  it('queues a status change', async () => {
-    const id = await sentReportThenOffline()
+  it('a status change is queued as from → to', async () => {
+    const id = await confirmedReport()
 
     await setStatus(id, 'in_progress')
 
+    const [entry] = await db.outbox.toArray()
+    expect(entry).toMatchObject({ op: 'setStatus', from: 'new', to: 'in_progress' })
     expect((await getReport(id)).syncStatus).toBe('pending')
   })
 
-  it('queues "mark resolved"', async () => {
-    const id = await sentReportThenOffline()
+  it('"mark resolved" queues the status and the after photo', async () => {
+    const id = await confirmedReport()
 
     await resolveReport(id, fakePhoto())
 
-    expect((await getReport(id)).syncStatus).toBe('pending')
+    expect(await queuedOps(id)).toEqual(['setStatus', 'uploadPhoto'])
   })
 
-  it('queues the report when a photo is added', async () => {
-    const id = await sentReportThenOffline()
+  it('an added or removed photo queues the photo and touches the report', async () => {
+    const id = await confirmedReport([fakePhoto()])
+    const [photo] = await getPhotosForReport(id)
     await db.reports.update(id, { updatedAt: 1 })
 
     await addPhoto(id, fakePhoto())
+    await deletePhoto(photo.id)
 
     const report = await getReport(id)
     expect(report.syncStatus).toBe('pending')
     expect(report.updatedAt).toBeGreaterThan(1)
+    expect(await queuedOps(id)).toEqual(['uploadPhoto', 'deletePhoto'])
   })
 
-  it('queues the report when a photo is removed', async () => {
-    const id = await sentReportThenOffline([fakePhoto()])
-    const [photo] = await getPhotosForReport(id)
+  it('a deleted report queues one delete with its photo ids', async () => {
+    const id = await confirmedReport([fakePhoto(), fakePhoto()])
+    const photos = await getPhotosForReport(id)
+    const { uuid } = await getReport(id)
 
-    await deletePhoto(photo.id)
+    await deleteReport(id)
 
-    expect((await getReport(id)).syncStatus).toBe('pending')
-    expect(await getPhotosForReport(id)).toHaveLength(0)
+    const [entry] = await db.outbox.toArray()
+    expect(entry).toMatchObject({ op: 'deleteReport', reportUuid: uuid })
+    expect(entry.photoUuids).toEqual(photos.map((photo) => photo.uuid))
   })
 
-  it('is sent with the rest of the queue when the connection returns', async () => {
-    const id = await sentReportThenOffline()
-    await setStatus(id, 'in_progress')
-    vi.unstubAllGlobals()
+  it('a new write clears an old "not accepted" message', async () => {
+    const id = await confirmedReport()
+    await db.reports.update(id, { syncError: 'The server did not accept this change.' })
 
-    expect(await sendPendingReports()).toBe(1)
+    await updateReport(id, { title: 'Again' })
 
-    expect((await getReport(id)).syncStatus).toBe('sent')
-  })
-})
-
-describe('writes made online', () => {
-  it('leave a sent report as "sent"', async () => {
-    const id = await createReport(brokenLight, [fakePhoto()])
-    const [photo] = await getPhotosForReport(id)
-
-    await updateReport(id, { title: 'Street light flickering' })
-    await setStatus(id, 'in_progress')
-    await addPhoto(id, fakePhoto())
-    await deletePhoto(photo.id)
-    await resolveReport(id)
-
-    expect((await getReport(id)).syncStatus).toBe('sent')
-  })
-
-  it('do not send a waiting report by themselves', async () => {
-    const id = await createReport(brokenLight, [], { online: false })
-
-    await setStatus(id, 'in_progress')
-
-    // Only sendPendingReports() empties the queue.
-    expect((await getReport(id)).syncStatus).toBe('pending')
+    expect((await getReport(id)).syncError).toBeNull()
   })
 })
 
