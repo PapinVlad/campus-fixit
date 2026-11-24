@@ -11,6 +11,7 @@ import {
   initialState,
   MAX_ROLLBACKS,
   runAgent,
+  vercelArgs,
 } from './agent.js'
 
 // Fake tools: each returns the next answer from its list (or ok by default).
@@ -143,6 +144,20 @@ describe('checkHealth()', () => {
     const result = await checkHealth('https://fixit.example', { forceUnhealthy: true, fetchFn })
     expect(result.reason).toContain('SIMULATED')
     expect(fetchFn).not.toHaveBeenCalled()
+  })
+})
+
+describe('vercelArgs()', () => {
+  it('adds the team scope and keeps the token out of the arguments', () => {
+    const env = { VERCEL_TOKEN: 'secret-token', VERCEL_ORG_ID: 'team_abc' }
+    const { args } = vercelArgs(['promote', 'https://x.vercel.app', '--yes'], env)
+    expect(args).toEqual(['promote', 'https://x.vercel.app', '--yes', '--scope', 'team_abc'])
+    expect(args.join(' ')).not.toContain('secret-token')
+  })
+
+  it('reports a missing secret instead of throwing', () => {
+    expect(vercelArgs(['deploy'], {})).toEqual({ problem: 'VERCEL_TOKEN is not set' })
+    expect(vercelArgs(['deploy'], { VERCEL_TOKEN: 't' })).toEqual({ problem: 'VERCEL_ORG_ID is not set' })
   })
 })
 

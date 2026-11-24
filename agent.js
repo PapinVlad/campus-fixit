@@ -48,10 +48,20 @@ function run(command, args, { capture = false } = {}) {
   return { ok: result.status === 0, stdout: result.stdout ?? '' }
 }
 
+// The CLI reads VERCEL_TOKEN from the environment by itself (Vercel's advice
+// for CI: a --token argument can show up in logs). --scope names the team
+// that owns the project; without it `vercel promote` looked in the personal
+// account and failed with "User not found".
+export function vercelArgs(args, env = process.env) {
+  if (!env.VERCEL_TOKEN) return { problem: 'VERCEL_TOKEN is not set' }
+  if (!env.VERCEL_ORG_ID) return { problem: 'VERCEL_ORG_ID is not set' }
+  return { args: [...args, '--scope', env.VERCEL_ORG_ID] }
+}
+
 function vercel(args, options) {
-  const token = process.env.VERCEL_TOKEN
-  if (!token) return { ok: false, stdout: '', missingToken: true }
-  return run('vercel', [...args, '--token', token], options)
+  const { problem, args: fullArgs } = vercelArgs(args)
+  if (problem) return { ok: false, stdout: '', problem }
+  return run('vercel', fullArgs, options)
 }
 
 // ---------------------------------------------------------------------------
@@ -107,7 +117,7 @@ export function findDeploymentUrl(stdout) {
 // agent always promotes explicitly.
 export function deploy(state) {
   const result = vercel(['deploy', '--prod', '--skip-domain', '--yes'], { capture: true })
-  if (result.missingToken) return { ok: false, reason: 'VERCEL_TOKEN is not set' }
+  if (result.problem) return { ok: false, reason: result.problem }
   const url = findDeploymentUrl(result.stdout)
   if (!result.ok || !url) return { ok: false, reason: 'vercel deploy failed' }
   state.deployUrl = url
@@ -151,7 +161,7 @@ export async function checkHealth(
 // Back to the previous production deployment.
 export function rollback() {
   const result = vercel(['rollback', '--timeout', '3m'])
-  if (result.missingToken) return { ok: false, reason: 'VERCEL_TOKEN is not set' }
+  if (result.problem) return { ok: false, reason: result.problem }
   return result.ok
     ? { ok: true, reason: 'Production is back on the previous deployment' }
     : { ok: false, reason: 'vercel rollback failed' }
