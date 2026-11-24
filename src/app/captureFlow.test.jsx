@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -58,20 +58,20 @@ afterEach(() => {
 })
 
 describe('Capture flow', () => {
-  it('goes straight to the form when the browser has no camera API', () => {
+  it('goes straight to the form when the browser has no camera API', async () => {
     renderCapture()
 
-    expect(screen.getByText(/live camera is not available/)).toBeInTheDocument()
+    expect(await screen.findByText(/live camera is not available/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save report' })).toBeInTheDocument()
   })
 
-  it('explains the permissions before asking for them', () => {
+  it('explains the permissions before asking for them', async () => {
     const getUserMedia = vi.fn()
     mockCamera(getUserMedia)
 
     renderCapture()
 
-    expect(screen.getByRole('heading', { name: 'Camera' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Camera' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Location' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Compass and tilt' })).toBeInTheDocument()
     // Nothing is requested until the user presses the button.
@@ -83,7 +83,7 @@ describe('Capture flow', () => {
     mockCamera(vi.fn().mockResolvedValue(fakeStream()))
     renderCapture()
 
-    await user.click(screen.getByRole('button', { name: 'Open camera' }))
+    await user.click(await screen.findByRole('button', { name: 'Open camera' }))
 
     expect(await screen.findByRole('button', { name: 'Take photo' })).toBeInTheDocument()
     // jsdom has no Geolocation API: the HUD says so instead of crashing.
@@ -95,12 +95,13 @@ describe('Capture flow', () => {
     const stream = fakeStream()
     mockCamera(vi.fn().mockResolvedValue(stream))
     renderCapture()
-    await user.click(screen.getByRole('button', { name: 'Open camera' }))
+    await user.click(await screen.findByRole('button', { name: 'Open camera' }))
     await screen.findByRole('button', { name: 'Take photo' })
 
     await user.click(screen.getByRole('button', { name: 'Close camera' }))
 
-    expect(stream.track.stop).toHaveBeenCalled()
+    // Closing goes to the map, which loads as its own file first.
+    await waitFor(() => expect(stream.track.stop).toHaveBeenCalled())
   })
 
   it('offers "Try again" when the camera prompt was dismissed', async () => {
@@ -109,7 +110,7 @@ describe('Capture flow', () => {
     mockCamera(vi.fn().mockRejectedValue(cameraDenied()))
     renderCapture()
 
-    await user.click(screen.getByRole('button', { name: 'Open camera' }))
+    await user.click(await screen.findByRole('button', { name: 'Open camera' }))
 
     expect(
       await screen.findByRole('heading', { name: 'Camera access was not allowed' }),
@@ -123,7 +124,7 @@ describe('Capture flow', () => {
     mockCamera(vi.fn().mockRejectedValue(cameraDenied()))
     renderCapture()
 
-    await user.click(screen.getByRole('button', { name: 'Open camera' }))
+    await user.click(await screen.findByRole('button', { name: 'Open camera' }))
 
     expect(
       await screen.findByRole('heading', { name: 'Camera access is blocked' }),
@@ -145,7 +146,7 @@ describe('Capture flow', () => {
     const getUserMedia = vi.fn().mockRejectedValue(cameraDenied())
     mockCamera(getUserMedia)
     renderCapture()
-    await user.click(screen.getByRole('button', { name: 'Open camera' }))
+    await user.click(await screen.findByRole('button', { name: 'Open camera' }))
 
     await user.click(await screen.findByRole('button', { name: 'Allow camera' }))
 

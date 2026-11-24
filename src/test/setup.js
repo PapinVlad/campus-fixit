@@ -25,6 +25,19 @@ vi.mock('../sync/api.js', async () => {
   return fakeApi
 })
 
+// The service worker exists only in a production build. Tests get a quiet
+// version of the plugin's React hook; UpdatePrompt.test.jsx sets its own.
+vi.mock('virtual:pwa-register/react', async () => {
+  const { useState } = await import('react')
+  return {
+    useRegisterSW: () => ({
+      offlineReady: useState(false),
+      needRefresh: useState(false),
+      updateServiceWorker: () => Promise.resolve(),
+    }),
+  }
+})
+
 beforeEach(async () => {
   // AuthProvider keeps the last profile there; each test starts without one.
   globalThis.localStorage?.clear()

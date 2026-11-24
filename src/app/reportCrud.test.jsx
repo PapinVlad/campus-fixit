@@ -34,7 +34,7 @@ describe('Report CRUD through the UI', () => {
     const user = userEvent.setup()
     renderAt('/capture')
 
-    await user.click(screen.getByRole('button', { name: 'Save report' }))
+    await user.click(await screen.findByRole('button', { name: 'Save report' }))
 
     expect(screen.getByText('Choose a category.')).toBeInTheDocument()
     expect(screen.getByText('Enter a short title.')).toBeInTheDocument()
@@ -45,7 +45,7 @@ describe('Report CRUD through the UI', () => {
     const user = userEvent.setup()
     renderAt('/capture')
 
-    await user.selectOptions(screen.getByLabelText('Category'), 'lighting')
+    await user.selectOptions(await screen.findByLabelText('Category'), 'lighting')
     await user.type(screen.getByLabelText('Title'), 'Broken street light')
     await user.type(screen.getByLabelText('Description (optional)'), 'Car park B')
     await user.click(screen.getByRole('button', { name: 'Save report' }))

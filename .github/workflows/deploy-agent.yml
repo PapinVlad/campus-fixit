@@ -1,0 +1,46 @@
+# Week 8 deployment agent: on every push to main, agent.js tests, lints and
+# builds the app, checks the PWA files, deploys to Vercel, checks the live
+# site and rolls back once if it is broken (then asks a human).
+name: Deploy agent
+
+on:
+  push:
+    branches: [main]
+  # "Run workflow" button in the Actions tab, for the video demo.
+  workflow_dispatch:
+    inputs:
+      simulate_unhealthy:
+        description: 'Demo only: pretend the health check fails (shows the rollback and the guardrail)'
+        type: boolean
+        default: false
+
+# One production deploy at a time; a newer push waits for the running one.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Install the Vercel CLI
+        run: npm install --global vercel@latest
+
+      - name: Run the agent
+        run: node agent.js
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+          DEMO_FORCE_UNHEALTHY: ${{ inputs.simulate_unhealthy && '1' || '0' }}

@@ -19,8 +19,8 @@ export default defineConfig([
     },
   },
   {
-    // Config files run in Node, not in the browser.
-    files: ['*.config.js'],
+    // Config files and the deployment agent run in Node, not in the browser.
+    files: ['*.config.js', 'agent.js', 'agent.test.js'],
     languageOptions: { globals: globals.node },
   },
 ])

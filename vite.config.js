@@ -1,15 +1,26 @@
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vitest/config'
+import { runtimeCaching } from './src/lib/swCaching.js'
 
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      // A new service worker takes over as soon as it is downloaded (no prompt).
-      registerType: 'autoUpdate',
+      // A new version waits until the user taps "Reload" (UpdatePrompt), so a
+      // half-filled form is never lost to a sudden reload.
+      registerType: 'prompt',
       includeAssets: ['favicon.ico', 'logo.svg', 'apple-touch-icon-180x180.png'],
+      workbox: {
+        // The app shell: everything the build produced.
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
+        // Offline, every in-app address opens the cached shell; the screens
+        // then read IndexedDB and the banner says "You're offline".
+        navigateFallback: 'index.html',
+        cleanupOutdatedCaches: true,
+        runtimeCaching,
+      },
       manifest: {
         id: '/',
         name: 'Campus FixIt',

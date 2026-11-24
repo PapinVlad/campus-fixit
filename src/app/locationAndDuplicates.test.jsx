@@ -27,7 +27,7 @@ function renderAt(path) {
 }
 
 async function fillForm(user, { category = 'lighting', title = 'Lamp is out' } = {}) {
-  await user.selectOptions(screen.getByLabelText('Category'), category)
+  await user.selectOptions(await screen.findByLabelText('Category'), category)
   await user.type(screen.getByLabelText('Title'), title)
 }
 

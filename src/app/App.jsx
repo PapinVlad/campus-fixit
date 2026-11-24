@@ -1,20 +1,25 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { Navigate, Route, Routes } from 'react-router'
 import OfflineBanner from '../components/OfflineBanner.jsx'
+import UpdatePrompt from '../components/UpdatePrompt.jsx'
 import AuthGate from '../features/auth/AuthGate.jsx'
 import AuthProvider from '../features/auth/AuthProvider.jsx'
-import CaptureScreen from '../features/camera/CaptureScreen.jsx'
-import MapScreen from '../features/map/MapScreen.jsx'
-import QueueScreen from '../features/queue/QueueScreen.jsx'
-import ReportDetailScreen from '../features/reports/ReportDetailScreen.jsx'
-import ReportEditScreen from '../features/reports/ReportEditScreen.jsx'
 import ReportListScreen from '../features/reports/ReportListScreen.jsx'
-import SettingsScreen from '../features/settings/SettingsScreen.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { useOnlineStatus } from '../hooks/useOnlineStatus.js'
 import { useSync } from '../hooks/useSync.js'
 import { requestPersistentStorage } from '../lib/storage.js'
 import AppLayout from './AppLayout.jsx'
+
+// The heavy screens (Leaflet map, camera, forms) load as separate files when
+// first opened, so the sign-in screen and the list start faster. The service
+// worker precaches these files too, so they still open offline.
+const MapScreen = lazy(() => import('../features/map/MapScreen.jsx'))
+const CaptureScreen = lazy(() => import('../features/camera/CaptureScreen.jsx'))
+const QueueScreen = lazy(() => import('../features/queue/QueueScreen.jsx'))
+const ReportDetailScreen = lazy(() => import('../features/reports/ReportDetailScreen.jsx'))
+const ReportEditScreen = lazy(() => import('../features/reports/ReportEditScreen.jsx'))
+const SettingsScreen = lazy(() => import('../features/settings/SettingsScreen.jsx'))
 
 export default function App() {
   // Once per start: ask the browser not to clear the app's data when the
@@ -43,26 +48,31 @@ function AppContent() {
   return (
     <>
       <OfflineBanner online={online} sentCount={sentCount} />
+      <UpdatePrompt />
 
       {/* Every screen needs a signed-in UWS account. */}
       <AuthGate online={online}>
-        <Routes>
-          {/* Screens that share the shell with the bottom navigation */}
-          <Route element={<AppLayout />}>
-            <Route index element={<MapScreen />} />
-            <Route path="reports" element={<ReportListScreen />} />
-            <Route path="reports/:id" element={<ReportDetailScreen />} />
-            <Route path="reports/:id/edit" element={<ReportEditScreen />} />
-            {/* Estates only: the screen sends anyone else to the map. */}
-            <Route path="queue" element={<QueueScreen />} />
-            <Route path="settings" element={<SettingsScreen />} />
-          </Route>
+        {/* A screen file loads in a few ms (from the service worker cache when
+            offline), so nothing is shown meanwhile. */}
+        <Suspense fallback={null}>
+          <Routes>
+            {/* Screens that share the shell with the bottom navigation */}
+            <Route element={<AppLayout />}>
+              <Route index element={<MapScreen />} />
+              <Route path="reports" element={<ReportListScreen />} />
+              <Route path="reports/:id" element={<ReportDetailScreen />} />
+              <Route path="reports/:id/edit" element={<ReportEditScreen />} />
+              {/* Estates only: the screen sends anyone else to the map. */}
+              <Route path="queue" element={<QueueScreen />} />
+              <Route path="settings" element={<SettingsScreen />} />
+            </Route>
 
-          {/* The camera is full-screen, so it sits outside the shell */}
-          <Route path="capture" element={<CaptureScreen />} />
+            {/* The camera is full-screen, so it sits outside the shell */}
+            <Route path="capture" element={<CaptureScreen />} />
 
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
       </AuthGate>
     </>
   )

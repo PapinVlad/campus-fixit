@@ -15,10 +15,10 @@ function renderAt(path) {
 afterEach(cleanup)
 
 describe('App routing', () => {
-  it('shows the map screen and the bottom navigation on the home route', () => {
+  it('shows the map screen and the bottom navigation on the home route', async () => {
     renderAt('/')
 
-    expect(screen.getByRole('heading', { name: 'Campus map' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Campus map' })).toBeInTheDocument()
     const nav = screen.getByRole('navigation', { name: 'Main' })
     expect(nav).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Map' })).toHaveAttribute('aria-current', 'page')
@@ -28,11 +28,11 @@ describe('App routing', () => {
     const user = userEvent.setup()
     renderAt('/')
 
-    await user.click(screen.getByRole('link', { name: 'Reports' }))
+    await user.click(await screen.findByRole('link', { name: 'Reports' }))
     expect(screen.getByRole('heading', { name: 'Reports' })).toBeInTheDocument()
 
     await user.click(screen.getByRole('link', { name: 'Settings' }))
-    expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument()
   })
 
   it('keeps the Reports tab active on a report detail route', async () => {
@@ -43,16 +43,16 @@ describe('App routing', () => {
     expect(screen.getByRole('link', { name: 'Reports' })).toHaveAttribute('aria-current', 'page')
   })
 
-  it('renders the capture screen without the bottom navigation', () => {
+  it('renders the capture screen without the bottom navigation', async () => {
     renderAt('/capture')
 
-    expect(screen.getByRole('heading', { name: 'New report' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'New report' })).toBeInTheDocument()
     expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument()
   })
 
-  it('redirects unknown paths to the map', () => {
+  it('redirects unknown paths to the map', async () => {
     renderAt('/does-not-exist')
 
-    expect(screen.getByRole('heading', { name: 'Campus map' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Campus map' })).toBeInTheDocument()
   })
 })

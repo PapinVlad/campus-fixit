@@ -1,0 +1,16 @@
+# Never upload these with `vercel deploy` (the CLI uploads the working folder;
+# Vercel builds the app itself with the env vars from the project settings).
+.env
+.env.*
+!.env.example
+node_modules
+dist
+dev-dist
+coverage
+.vercel
+.claude
+docs
+supabase
+*.log
+CLAUDE.md
+PLAYBOOK.md
