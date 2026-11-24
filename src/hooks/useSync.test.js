@@ -63,8 +63,9 @@ describe('useSync', () => {
 
     renderHook(() => useSync({ online: true, userId: USER }))
 
-    // First try fails; the retry (about 2 s later) succeeds.
-    await waitFor(() => expect(fakeServer.reports.size).toBe(1), { timeout: 4000 })
+    // First try fails; the retry (2 s ± 20 % later) succeeds. Generous
+    // timeout: CI machines are slower and run two test files at once.
+    await waitFor(() => expect(fakeServer.reports.size).toBe(1), { timeout: 8000 })
     expect(fakeServer.calls.filter((name) => name === 'insertReport')).toHaveLength(2)
-  })
+  }, 15000)
 })

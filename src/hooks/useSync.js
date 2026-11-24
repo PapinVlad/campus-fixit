@@ -6,6 +6,7 @@ import { requestSync } from '../sync/syncEngine.js'
 const MESSAGE_TIME = 4000 // how long "N reports sent" stays on screen, ms
 const AFTER_WRITE_DELAY = 300 // ms: several quick writes become one sync
 const PULL_INTERVAL = 60 * 1000 // look for other people's changes every minute
+const RETRY_MARGIN = 50 // ms after a backoff ends, so the retry is never early
 
 // Keeps Dexie and the server in step while the user is signed in and online:
 //   * when the app starts and every time the connection comes back
@@ -79,9 +80,12 @@ export function useSync({ online, userId }) {
   }, [canSync, syncNow])
 
   // Backoff: try again when the failed entry's waiting time is over.
+  // RETRY_MARGIN: timers can fire a millisecond early. The push would then
+  // find the entry still waiting and return the same retryAt; React ignores
+  // an unchanged state, so no new timer would be set until the next minute.
   useEffect(() => {
     if (!canSync || !retryAt) return
-    const timer = setTimeout(syncNow, Math.max(0, retryAt - Date.now()))
+    const timer = setTimeout(syncNow, Math.max(0, retryAt - Date.now()) + RETRY_MARGIN)
     return () => clearTimeout(timer)
   }, [canSync, retryAt, syncNow])
 
