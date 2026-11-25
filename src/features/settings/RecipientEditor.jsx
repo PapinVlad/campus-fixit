@@ -61,8 +61,11 @@ export default function RecipientEditor({ category, recipient, onClose }) {
       return
     }
     if (!contact) {
+      // The API gives the same empty answer for "closed" and for "Android does
+      // not let Chrome read the contacts" (Chrome's own app permission, not a
+      // site permission), so both ways out are named.
       setPickerNote(
-        'No contact came back from the picker. On Android, tap the contact and then the confirm button at the top (Done / Select). Or type the details below.',
+        'No contact came back from the picker. If you did choose one, Android is probably not letting Chrome read your contacts: Settings → Apps → Chrome → Permissions → Contacts → Allow, then try again. Or type the details below.',
       )
       return
     }

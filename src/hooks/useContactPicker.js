@@ -58,13 +58,20 @@ export function useContactPicker() {
     logInfo('select() requested', JSON.stringify(requested))
 
     let contacts
+    const startedAt = Date.now()
     try {
       contacts = await navigator.contacts.select(requested, { multiple: false })
     } catch (error) {
       logInfo('select() failed:', error.name, error.message)
       throw error
     }
-    logInfo('select() returned', JSON.stringify(contacts))
+    // An empty answer while the page is still hidden, after a short time,
+    // points at Android blocking Chrome from the contacts, not at a user
+    // who closed the picker.
+    logInfo('select() returned', JSON.stringify(contacts), {
+      afterMs: Date.now() - startedAt,
+      visibilityAtAnswer: document.visibilityState,
+    })
 
     if (!contacts || contacts.length === 0) return null // no contact came back
 
