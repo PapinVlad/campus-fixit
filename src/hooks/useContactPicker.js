@@ -1,4 +1,14 @@
-import { useCallback } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
+
+// TEMPORARY diagnostics (S6, Samsung bug: picked contact came back empty).
+// Every line starts with "[contacts]" so it is easy to filter in
+// chrome://inspect → Console. Remove the logInfo calls after the phone check.
+const LOG_PREFIX = '[contacts]'
+function logInfo(...values) {
+  console.info(LOG_PREFIX, ...values)
+}
+
+const WANTED = ['name', 'email', 'tel']
 
 // Contact Picker API: Chrome on Android only (not desktop, not iOS Safari).
 export function isContactPickerSupported() {
@@ -7,23 +17,56 @@ export function isContactPickerSupported() {
 
 // Lets the user choose one contact from the phone's address book.
 // pick() MUST be called from a click handler: the browser only opens the
-// picker in response to a user gesture and rejects the call otherwise.
+// picker in response to a user gesture and rejects the call otherwise. So
+// nothing is awaited before select(): getProperties() is asked on mount.
 // The page never sees the address book, only the one contact the user chose
-// and only the three fields asked for.
-// pick() resolves to { name, email, tel }, or to null when the picker was
-// closed without a contact. It rejects when the picker could not be opened
-// (for example when it was not called from a click), so the caller can tell
-// "cancelled" from "failed".
+// and only the fields asked for.
+// pick() resolves to { name, email, tel }, or to null when the picker
+// returned no contact. It rejects when the picker could not be opened, so the
+// caller can tell "cancelled" from "failed".
 export function useContactPicker() {
   const supported = isContactPickerSupported()
+  // The fields this phone's picker can return, e.g. ['name', 'email', 'tel'].
+  const availableRef = useRef(null)
+
+  useEffect(() => {
+    logInfo('feature detection', {
+      contactsInNavigator: 'contacts' in navigator,
+      ContactsManagerInWindow: 'ContactsManager' in window,
+      supported,
+    })
+    if (!supported || typeof navigator.contacts.getProperties !== 'function') return
+    navigator.contacts.getProperties().then(
+      (properties) => {
+        availableRef.current = properties
+        logInfo('getProperties() =', JSON.stringify(properties))
+      },
+      (error) => logInfo('getProperties() failed:', error.name, error.message),
+    )
+  }, [supported])
 
   const pick = useCallback(async () => {
     if (!isContactPickerSupported()) return null
 
-    const contacts = await navigator.contacts.select(['name', 'email', 'tel'], {
-      multiple: false,
-    })
-    if (contacts.length === 0) return null // the picker was closed
+    // Asking for a field the picker does not support makes select() fail,
+    // so only the wanted fields this phone offers are requested.
+    const available = availableRef.current
+    const requested = available ? WANTED.filter((field) => available.includes(field)) : WANTED
+    if (requested.length === 0) {
+      throw new Error(`This phone's contact picker offers none of: ${WANTED.join(', ')}`)
+    }
+    logInfo('select() requested', JSON.stringify(requested))
+
+    let contacts
+    try {
+      contacts = await navigator.contacts.select(requested, { multiple: false })
+    } catch (error) {
+      logInfo('select() failed:', error.name, error.message)
+      throw error
+    }
+    logInfo('select() returned', JSON.stringify(contacts))
+
+    if (!contacts || contacts.length === 0) return null // no contact came back
 
     // Every field is an array, because a contact can have several
     // e-mail addresses and numbers. The first one is used.

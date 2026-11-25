@@ -1,5 +1,5 @@
 import { Contact } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import BottomSheet from '../../components/BottomSheet.jsx'
 import { deleteRecipient, saveRecipient } from '../../db/recipientsRepository.js'
 import { useContactPicker } from '../../hooks/useContactPicker.js'
@@ -29,25 +29,51 @@ export default function RecipientEditor({ category, recipient, onClose }) {
   const [pickerNote, setPickerNote] = useState(null)
   const [saveFailed, setSaveFailed] = useState(false)
 
+  // TEMPORARY diagnostics (S6 Samsung bug): does the sheet unmount or close
+  // while the picker has the page in the background?
+  useEffect(() => {
+    console.info('[contacts] recipient editor mounted for', category)
+    function handleVisibility() {
+      console.info('[contacts] page visibility:', document.visibilityState)
+    }
+    document.addEventListener('visibilitychange', handleVisibility)
+    return () => {
+      console.info('[contacts] recipient editor unmounted for', category)
+      document.removeEventListener('visibilitychange', handleVisibility)
+    }
+  }, [category])
+
+  function handleSheetClose() {
+    console.info('[contacts] sheet closed (dialog close event)')
+    onClose()
+  }
+
   // Called straight from the click: the picker needs the user gesture.
   async function handlePickContact() {
     setPickerNote(null)
     let contact
     try {
       contact = await contactPicker.pick()
-    } catch {
-      setPickerNote('Your contacts could not be opened. Type the details below.')
+    } catch (error) {
+      console.info('[contacts] pick failed:', error.name, error.message)
+      // The browser's own reason, so a failure on a phone can be reported.
+      setPickerNote(`Your contacts could not be opened (${error.name}: ${error.message}). Type the details below.`)
       return
     }
     if (!contact) {
-      setPickerNote('No contact was chosen. You can type the details below.')
+      setPickerNote(
+        'No contact came back from the picker. On Android, tap the contact and then the confirm button at the top (Done / Select). Or type the details below.',
+      )
       return
     }
+    console.info('[contacts] filling the form with', JSON.stringify(contact))
     setName(contact.name)
     setEmail(contact.email)
     setTel(contact.tel)
     setErrors({})
-    if (!contact.email && !contact.tel) {
+    if (!contact.name && !contact.email && !contact.tel) {
+      setPickerNote('The picker returned this contact without a name, e-mail or phone. Type the details below.')
+    } else if (!contact.email && !contact.tel) {
       setPickerNote('This contact has no e-mail address or phone number. Add one below.')
     }
   }
@@ -78,7 +104,7 @@ export default function RecipientEditor({ category, recipient, onClose }) {
   }
 
   return (
-    <BottomSheet open title={`Recipient for ${getCategoryLabel(category)}`} onClose={onClose}>
+    <BottomSheet open title={`Recipient for ${getCategoryLabel(category)}`} onClose={handleSheetClose}>
       {contactPicker.supported ? (
         <button type="button" className={controls.button} onClick={handlePickContact}>
           <Contact aria-hidden="true" size={20} />

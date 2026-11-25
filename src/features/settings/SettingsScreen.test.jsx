@@ -123,7 +123,7 @@ describe('Settings: recipients', () => {
 
     await user.click(within(editor).getByRole('button', { name: 'Choose from contacts' }))
 
-    expect(await within(editor).findByText(/No contact was chosen/)).toBeInTheDocument()
+    expect(await within(editor).findByText(/No contact came back from the picker/)).toBeInTheDocument()
   })
 
   it('says so when the picker cannot be opened', async () => {
