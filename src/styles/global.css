@@ -6,6 +6,10 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  /* A field focused with Tab or "next" never hides behind the offline
+     banner, the bottom nav or the sticky Save bar */
+  scroll-padding-top: calc(var(--banner-height) + var(--space-4));
+  scroll-padding-bottom: calc(var(--nav-height) + 88px);
 }
 
 body {
@@ -16,6 +20,8 @@ body {
   line-height: 1.5;
   color: var(--color-text);
   background: var(--color-bg);
+  /* No grey flash on tap (Android); our own :active states give feedback */
+  -webkit-tap-highlight-color: transparent;
 }
 
 h1,
@@ -23,6 +29,31 @@ h2,
 h3,
 p {
   margin: 0;
+}
+
+/* Headings use Exo, the UWS heading face, tight and confident */
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+/* Dark theme: invert the daylight map tiles; pins and cones stay as drawn */
+.leaflet-tile-pane {
+  filter: var(--map-tile-filter);
+}
+
+.leaflet-container {
+  font-family: var(--font-sans);
+  background: var(--color-surface-sunken);
 }
 
 a {
@@ -95,6 +126,17 @@ textarea {
 :focus-visible {
   outline: 3px solid var(--color-focus);
   outline-offset: 2px;
+}
+
+/* Buttons: no text selection on long-press, no 300 ms tap delay */
+button,
+a {
+  touch-action: manipulation;
+}
+
+button {
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

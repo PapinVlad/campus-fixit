@@ -1,7 +1,7 @@
 .screen {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-8);
 }
 
 .heading {
@@ -12,11 +12,11 @@
 .section {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-3);
 }
 
 .subheading {
-  font-size: var(--text-md);
+  font-size: var(--text-lg);
 }
 
 .intro {
@@ -24,13 +24,18 @@
   color: var(--color-text-muted);
 }
 
+/* Grouped rows with 1 px dividers, like the report lists */
 .list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 1px;
   margin: 0;
   padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
   list-style: none;
+  background: var(--color-border);
 }
 
 .row {
@@ -41,11 +46,19 @@
   width: 100%;
   min-height: var(--touch-target);
   padding: var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  border: 0;
   text-align: left;
+  color: var(--color-text);
   background: var(--color-surface);
   cursor: pointer;
+}
+
+.row:active {
+  background: var(--color-surface-sunken);
+}
+
+.row:focus-visible {
+  outline-offset: -3px;
 }
 
 .rowText {

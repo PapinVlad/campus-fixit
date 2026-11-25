@@ -44,6 +44,7 @@ export default function ResetRequestForm({ online }) {
       <TextField
         label="UWS email"
         type="email"
+        spellCheck={false}
         autoComplete="email"
         inputMode="email"
         value={email}

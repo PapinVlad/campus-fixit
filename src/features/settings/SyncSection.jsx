@@ -8,6 +8,7 @@ import { formatDateTime } from '../../lib/formatTime.js'
 import controls from '../../styles/controls.module.css'
 import { requestSync } from '../../sync/syncEngine.js'
 import styles from './SyncSection.module.css'
+import { describeSyncError } from '../../lib/syncErrorText.js'
 
 const timeFormat = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
 
@@ -64,7 +65,7 @@ export default function SyncSection() {
         {!online && <p className={styles.detail}>Offline: changes are sent when you reconnect.</p>}
         {online && info.lastError && (
           <p className={styles.error}>
-            Last try failed: {info.lastError}
+            Last try failed: {describeSyncError(info.lastError)}
             {info.nextRetryAt && ` Trying again at ${timeFormat.format(info.nextRetryAt)}.`}
           </p>
         )}

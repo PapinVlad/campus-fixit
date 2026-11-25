@@ -62,7 +62,7 @@ describe('Settings → Sync', () => {
     renderSection()
 
     expect(
-      await screen.findByText('Last try failed: Failed to fetch Trying again at 09:30.'),
+      await screen.findByText("Last try failed: Couldn't reach the server. Trying again at 09:30."),
     ).toBeInTheDocument()
   })
 })

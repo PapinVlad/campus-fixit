@@ -61,7 +61,7 @@ export default function SendReport({ report, photos }) {
       )}
 
       {canShare && (
-        <button type="button" className={controls.primary} onClick={handleShare}>
+        <button type="button" className={controls.button} onClick={handleShare}>
           <Share2 aria-hidden="true" size={18} />
           Forward
         </button>

@@ -1,27 +1,31 @@
 .badge {
   display: inline-flex;
   align-items: center;
-  padding: 2px var(--space-2);
-  border-radius: var(--radius-full);
+  gap: 6px;
+  min-height: 26px;
+  padding: 2px var(--space-2) 2px 3px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-display);
   font-size: var(--text-xs);
   font-weight: 600;
+  line-height: 1.2;
   white-space: nowrap;
 }
 
 .category {
   border: 1px solid var(--color-border);
   color: var(--color-text);
-  background: var(--color-bg);
+  background: var(--color-surface);
 }
 
-/* --category-color comes from the data-category rules in global.css */
-.dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  margin-right: var(--space-1);
+/* Status: a pill (round), so it never looks like a category chip (square) */
+.status {
+  padding: 2px var(--space-2);
   border-radius: var(--radius-full);
-  background: var(--category-color, var(--color-category-other));
+}
+
+.changed {
+  animation: status-in var(--duration-slow) var(--ease-spring);
 }
 
 /* Class names match the status ids stored in the database */
@@ -31,6 +35,11 @@
 }
 
 .in_progress {
+  color: var(--color-on-accent);
+  background: var(--color-status-progress);
+}
+
+:root[data-theme='dark'] .in_progress {
   color: var(--color-status-progress-text);
   background: var(--color-status-progress-bg);
 }
@@ -38,4 +47,12 @@
 .resolved {
   color: var(--color-status-resolved-text);
   background: var(--color-status-resolved-bg);
+}
+
+/* Plays when the status changes on screen. Off under prefers-reduced-motion. */
+@keyframes status-in {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
 }

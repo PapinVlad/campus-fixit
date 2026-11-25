@@ -32,6 +32,7 @@ async function readTimeline(reportUuid) {
       step: describeStep(event.fromStatus, event.toStatus),
       // No user: done by an admin in the dashboard (or the demo seed).
       who: event.changedBy ? nameOf(byId.get(event.changedBy)) : 'System',
+      status: event.toStatus,
       when: event.createdAt,
       note: event.note,
       waiting: false,
@@ -40,6 +41,7 @@ async function readTimeline(reportUuid) {
       key: `waiting-${entry.id}`,
       step: describeStep(entry.from, entry.to),
       who: 'You',
+      status: entry.to,
       when: entry.createdAt,
       note: entry.note,
       waiting: true,
@@ -58,14 +60,20 @@ export default function StatusTimeline({ reportUuid }) {
   return (
     <ol className={styles.timeline} aria-label="Status history">
       {lines.map((line) => (
-        <li key={line.key} className={styles.line} data-waiting={line.waiting}>
+        // The dot takes the colour of the status the step led to.
+        <li
+          key={line.key}
+          className={styles.line}
+          data-waiting={line.waiting}
+          data-status={line.status}
+        >
           <p className={styles.step}>{line.step}</p>
           <p className={styles.meta}>
-            {line.who} · {formatDateTime(line.when)}
-            {line.waiting && ' · '}
+            <span className={styles.who}>{line.who}</span>
+            <time dateTime={new Date(line.when).toISOString()}>{formatDateTime(line.when)}</time>
             {line.waiting && (
               <span className={styles.waiting}>
-                <Clock aria-hidden="true" size={12} /> Waiting to sync
+                <Clock aria-hidden="true" size={14} /> Waiting to sync
               </span>
             )}
           </p>

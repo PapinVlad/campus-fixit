@@ -1,0 +1,31 @@
+/* --category-color comes from the data-category rules in global.css */
+.tile {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  color: #ffffff;
+  background: var(--category-color, var(--color-category-other));
+}
+
+.tile svg {
+  width: 62%;
+  height: 62%;
+}
+
+.sm {
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+}
+
+.md {
+  width: 32px;
+  height: 32px;
+}
+
+.lg {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-md);
+}

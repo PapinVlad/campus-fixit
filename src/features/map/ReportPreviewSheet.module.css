@@ -3,10 +3,12 @@
   width: 100%;
   max-width: var(--content-max-width);
   margin-inline: auto;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
+  color: var(--color-text);
   background: var(--color-surface);
-  box-shadow: var(--shadow-raised);
-  animation: slide-up var(--duration-fast) ease-out;
+  box-shadow: var(--shadow-3);
+  /* Springs up from the bottom edge, where the finger is */
+  animation: slide-up var(--duration-slow) var(--ease-spring);
 }
 
 .link {
@@ -15,8 +17,13 @@
   padding: var(--space-3);
   /* room for the close button in the corner */
   padding-right: calc(var(--touch-target) + var(--space-1));
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   text-decoration: none;
+  color: inherit;
+}
+
+.link:focus-visible {
+  outline-offset: -3px;
 }
 
 .thumb {
@@ -28,7 +35,7 @@
   overflow: hidden;
   border-radius: var(--radius-sm);
   color: var(--color-text-muted);
-  background: var(--color-bg);
+  background: var(--color-surface-sunken);
 }
 
 .image {
@@ -59,11 +66,24 @@
 }
 
 .more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.time {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.open {
   display: inline-flex;
   align-items: center;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-weight: 700;
 }
 
 .close {
@@ -83,7 +103,7 @@
 
 @keyframes slide-up {
   from {
-    transform: translateY(20px);
+    transform: translateY(32px);
     opacity: 0;
   }
 }

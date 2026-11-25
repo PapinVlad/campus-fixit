@@ -33,7 +33,7 @@ function renderForm() {
 }
 
 async function fillRequiredFields(user) {
-  await user.selectOptions(screen.getByLabelText('Category'), 'lighting')
+  await user.click(screen.getByRole('radio', { name: 'Lighting' }))
   await user.type(screen.getByLabelText('Title'), 'Broken street light')
 }
 
@@ -85,7 +85,7 @@ describe('ReportForm upload fallback', () => {
       'No photo added. You can still save the report without a photo.',
     )
     expect(screen.getByLabelText('Title')).toHaveValue('Broken street light')
-    expect(screen.getByLabelText('Category')).toHaveValue('lighting')
+    expect(screen.getByRole('radio', { name: 'Lighting' })).toBeChecked()
 
     // The report can still be saved, without a photo.
     await user.click(screen.getByRole('button', { name: 'Save report' }))

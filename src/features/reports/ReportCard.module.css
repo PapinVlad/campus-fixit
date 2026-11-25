@@ -1,53 +1,109 @@
+/* A dense row (not a floating card): lists are a grouped column of rows
+   separated by 1 px lines, like a work sheet. The left edge carries the
+   category colour, so a column of rows scans by category at a glance. */
 .card {
+  position: relative;
   display: flex;
   gap: var(--space-3);
-  padding: var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
   text-decoration: none;
+  color: var(--color-text);
   background: var(--color-surface);
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.card::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: var(--category-color, var(--color-category-other));
+}
+
+.card:active {
+  background: var(--color-surface-sunken);
+}
+
+@media (hover: hover) {
+  .card:hover {
+    background: var(--color-surface-sunken);
+  }
+}
+
+/* The report open next to the list (tablet) */
+.card[aria-current='page'] {
+  background: var(--color-surface-sunken);
+  box-shadow: inset -4px 0 0 var(--color-accent);
+}
+
+.card:focus-visible {
+  z-index: 1;
+  outline-offset: -3px;
 }
 
 .thumb {
+  position: relative;
   flex: none;
   display: grid;
   place-items: center;
-  width: 80px;
-  height: 80px;
-  overflow: hidden;
+  width: 64px;
+  height: 64px;
   border-radius: var(--radius-sm);
   color: var(--color-text-muted);
-  background: var(--color-bg);
+  background: var(--color-surface-sunken);
 }
 
 .image {
   width: 100%;
   height: 100%;
+  border-radius: var(--radius-sm);
   object-fit: cover;
 }
 
+/* The category icon sits on the photo's corner, like the pin on the map */
+.categoryIcon {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  display: flex;
+  border-radius: 6px;
+  box-shadow: 0 0 0 2px var(--color-surface);
+}
+
 .body {
+  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 2px;
 }
 
 .title {
+  display: -webkit-box;
   overflow: hidden;
   font-size: var(--text-md);
-  line-height: 1.3;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.25;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.meta {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
 }
 
 .badges {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-1);
+  margin-top: var(--space-1);
 }
 
 .time {
-  font-size: var(--text-sm);
+  margin-left: auto;
+  font-size: var(--text-xs);
   color: var(--color-text-muted);
+  white-space: nowrap;
 }

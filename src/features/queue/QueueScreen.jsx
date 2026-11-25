@@ -1,13 +1,17 @@
-import { Navigation } from 'lucide-react'
+import { ClipboardCheck, Navigation } from 'lucide-react'
 import { useState } from 'react'
 import { Navigate } from 'react-router'
+import EmptyState from '../../components/EmptyState.jsx'
+import Skeleton from '../../components/Skeleton.jsx'
 import { useGeolocation } from '../../hooks/useGeolocation.js'
+import { useMediaQuery, WIDE_LAYOUT } from '../../hooks/useMediaQuery.js'
 import { useReports } from '../../hooks/useReports.js'
 import { useRole } from '../../hooks/useRole.js'
-import { sortQueue } from '../../lib/queue.js'
+import { sortQueue, summariseQueue } from '../../lib/queue.js'
 import controls from '../../styles/controls.module.css'
+import ReportsMap from '../map/ReportsMap.jsx'
 import { CATEGORIES } from '../reports/categories.js'
-import ReportCard from '../reports/ReportCard.jsx'
+import QueueRow from './QueueRow.jsx'
 import styles from './QueueScreen.module.css'
 
 const STATUS_FILTERS = [
@@ -25,13 +29,16 @@ const LOCATION_NOTES = {
 
 // The Estates team's work list: open reports (new and in progress), the
 // longest waiting first, or the nearest first while walking the campus.
+// On a tablet the same reports are on a map next to the list.
 export default function QueueScreen() {
   const role = useRole()
   const [category, setCategory] = useState('')
   const [status, setStatus] = useState('')
   const [nearestFirst, setNearestFirst] = useState(false)
+  const [selectedId, setSelectedId] = useState(null)
   const { reports, loading } = useReports({ category, status, hideResolved: true })
   const geolocation = useGeolocation()
+  const wide = useMediaQuery(WIDE_LAYOUT)
 
   // The role is not known yet (profile still loading): show nothing rather
   // than send an Estates user away. A reporter has no queue.
@@ -44,13 +51,38 @@ export default function QueueScreen() {
     setNearestFirst((value) => !value)
   }
 
+  // A pin tapped on the tablet map: highlight its row and bring it into view.
+  function handlePinSelect(id) {
+    setSelectedId(id)
+    if (id !== null) document.getElementById(`queue-row-${id}`)?.scrollIntoView({ block: 'nearest' })
+  }
+
   const position = nearestFirst ? geolocation.coords : null
   const items = sortQueue(reports, position)
   const locationNote = nearestFirst ? LOCATION_NOTES[geolocation.status] : null
+  const summary = summariseQueue(reports)
 
-  return (
+  const list = (
     <section className={styles.screen}>
-      <h1 className={styles.heading}>Queue</h1>
+      <div className={styles.header}>
+        <h1 className={controls.screenTitle}>Queue</h1>
+        {!loading && reports.length > 0 && (
+          <dl className={styles.summary}>
+            <div className={styles.stat} data-status="new">
+              <dt>New</dt>
+              <dd>{summary.newCount}</dd>
+            </div>
+            <div className={styles.stat} data-status="in_progress">
+              <dt>In progress</dt>
+              <dd>{summary.inProgressCount}</dd>
+            </div>
+            <div className={styles.stat}>
+              <dt>Oldest</dt>
+              <dd>{summary.oldest}</dd>
+            </div>
+          </dl>
+        )}
+      </div>
 
       <div className={styles.filters}>
         <label className="visually-hidden" htmlFor="queue-category">
@@ -70,29 +102,28 @@ export default function QueueScreen() {
           ))}
         </select>
 
-        <div className={styles.chips} role="group" aria-label="Filter by status">
+        <div className={controls.chipRail} role="group" aria-label="Filter by status">
           {STATUS_FILTERS.map((item) => (
             <button
               key={item.id}
               type="button"
-              className={styles.chip}
+              className={controls.chip}
               aria-pressed={status === item.id}
               onClick={() => setStatus(item.id)}
             >
               {item.label}
             </button>
           ))}
+          <button
+            type="button"
+            className={controls.chip}
+            aria-pressed={nearestFirst}
+            onClick={handleNearestFirst}
+          >
+            <Navigation aria-hidden="true" size={16} />
+            Nearest first
+          </button>
         </div>
-
-        <button
-          type="button"
-          className={styles.chip}
-          aria-pressed={nearestFirst}
-          onClick={handleNearestFirst}
-        >
-          <Navigation aria-hidden="true" size={14} />
-          Nearest first
-        </button>
         {locationNote && (
           <p className={styles.note} role="status">
             {locationNote}
@@ -100,18 +131,45 @@ export default function QueueScreen() {
         )}
       </div>
 
+      {loading && <Skeleton rows={5} label="Loading the queue…" />}
+
       {!loading && items.length === 0 && (
-        <p className={styles.empty}>Nothing waiting. Every report is resolved.</p>
+        <EmptyState
+          icon={ClipboardCheck}
+          title={category || status ? 'Nothing matches these filters.' : 'Nothing waiting.'}
+        >
+          {category || status ? 'Try another category or status.' : 'Every report is resolved.'}
+        </EmptyState>
       )}
 
-      <ol className={styles.list} aria-label="Open reports">
+      <ol className={`${controls.rowList} ${styles.list}`} aria-label="Open reports" hidden={items.length === 0}>
         {items.map(({ report, distance }) => (
           <li key={report.id}>
-            <ReportCard report={report} />
-            {distance !== null && <p className={styles.distance}>{Math.round(distance)} m away</p>}
+            <QueueRow report={report} distance={distance} selected={report.id === selectedId} />
           </li>
         ))}
       </ol>
     </section>
+  )
+
+  if (!wide) return list
+
+  // Tablet: the work list on the left, the same reports on a map on the right.
+  const located = items
+    .map((item) => item.report)
+    .filter((report) => report.lat !== null && report.lng !== null)
+
+  return (
+    <div className={styles.split}>
+      <div className={styles.listPane}>{list}</div>
+      <div className={styles.mapPane}>
+        <ReportsMap
+          reports={located}
+          selectedId={selectedId}
+          onSelect={handlePinSelect}
+          coords={position}
+        />
+      </div>
+    </div>
   )
 }

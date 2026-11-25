@@ -5,6 +5,9 @@
 
 .claude/
 CLAUDE.md
+# Skills installed with `npx skills add` (moved into .claude/skills/)
+.agents/
+skills-lock.json
 PLAYBOOK.md
 docs/
 

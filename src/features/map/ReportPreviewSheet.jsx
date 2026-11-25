@@ -36,8 +36,11 @@ export default function ReportPreviewSheet({ report, onClose }) {
             <StatusBadge status={report.status} />
           </div>
           <span className={styles.more}>
-            {formatRelativeTime(report.createdAt)} · Open report
-            <ChevronRight aria-hidden="true" size={16} />
+            <span className={styles.time}>{formatRelativeTime(report.createdAt)}</span>
+            <span className={styles.open}>
+              Open report
+              <ChevronRight aria-hidden="true" size={18} />
+            </span>
           </span>
         </div>
       </Link>

@@ -1,72 +1,104 @@
-/* Design tokens. Components use these variables, never raw values.
-   Colours are provisional until the S5 design pass. */
+/* Design tokens (S5). Components use these variables, never raw values.
+   Palette: UWS website colours (slate, crimson, teal, greys) + one accent,
+   hi-vis yellow, for primary actions and "in progress". Contrast ratios
+   and sources: docs/DECISIONS.md D69. */
 :root {
   color-scheme: light;
 
-  /* Colour */
-  --color-bg: #f7f5f0;
+  /* Colour: ground and text */
+  --color-bg: #f3f4f5;
   --color-surface: #ffffff;
-  --color-text: #14213d;
-  --color-text-muted: #4a5568;
-  --color-border: #d9d5cc;
-  --color-brand: #14213d;
+  --color-surface-sunken: #e8eaed;
+  --color-text: #22222e;
+  --color-text-muted: #455265;
+  --color-border: #d4d4d4;
+  /* Field outlines need 3:1 against the surface (WCAG 1.4.11) */
+  --color-border-strong: #8a93a3;
+
+  /* Brand: UWS slate. Bottom bar, auth header, secondary buttons. */
+  --color-brand: #293342;
   --color-on-brand: #ffffff;
-  --color-accent: #fca311;
-  --color-on-accent: #14213d;
+  --color-on-brand-muted: #b8c0cc;
+
+  /* Accent: hi-vis yellow. Always a fill under dark ink, never text on white. */
+  --color-accent: #ffd200;
+  --color-accent-pressed: #e6bd00;
+  --color-on-accent: #22222e;
+
   --color-focus: #1d4ed8;
-  --color-danger: #b42318;
+  --color-danger: #d8033c;
   --color-on-danger: #ffffff;
+  --color-success: #117e6c;
+  --color-on-success: #ffffff;
 
-  /* Status badges: dark text on a pale tint, all above 4.5:1 contrast */
-  --color-status-new-bg: #dbeafe;
-  --color-status-new-text: #1e3a8a;
-  --color-status-progress-bg: #fef3c7;
-  --color-status-progress-text: #78350f;
-  --color-status-resolved-bg: #dcfce7;
-  --color-status-resolved-text: #14532d;
+  /* Status: icon + label carry the meaning; colour is the second cue. */
+  --color-status-new: #d8033c;
+  --color-status-new-bg: #fde8ee;
+  --color-status-new-text: #a3002c;
+  --color-status-progress: #ffd200;
+  --color-status-progress-bg: #fff1a8;
+  --color-status-progress-text: #22222e;
+  --color-status-resolved: #117e6c;
+  --color-status-resolved-bg: #ddf2ed;
+  --color-status-resolved-text: #0b5c4f;
 
-  /* One colour per category: map pins and the dot in category chips.
-     Never the only cue: a label is always next to it or one tap away. */
-  --color-category-lighting: #d97706;
-  --color-category-furniture: #8b5a2b;
-  --color-category-paths: #dc2626;
-  --color-category-litter: #15803d;
-  --color-category-graffiti: #9333ea;
-  --color-category-signage: #2563eb;
+  /* One colour per category, always with its own icon (categories.js).
+     White icons on these fills are at least 4.9:1, so the same values work
+     in the dark theme. */
+  --color-category-lighting: #a16207;
+  --color-category-furniture: #7c4a21;
+  --color-category-paths: #c2410c;
+  --color-category-litter: #4d7c0f;
+  --color-category-graffiti: #7e22ce;
+  --color-category-signage: #1d4ed8;
   --color-category-accessibility: #0e7490;
-  --color-category-bike-parking: #db2777;
-  --color-category-other: #6b7280;
+  --color-category-bike-parking: #be185d;
+  --color-category-other: #52525b;
 
   /* Map */
   --color-map-user: #1d4ed8;
-  --color-map-scrim: rgb(255 255 255 / 0.92);
+  --color-map-scrim: rgb(255 255 255 / 0.94);
+  --map-tile-filter: none;
 
   /* Camera: white text on a dark scrim stays readable over any picture */
   --color-camera-bg: #000000;
   --color-hud-text: #ffffff;
   --color-hud-scrim: rgb(0 0 0 / 0.6);
+  --color-backdrop: rgb(23 26 33 / 0.6);
 
-  /* Type */
-  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --text-xs: 0.75rem;
-  --text-sm: 0.875rem;
-  --text-md: 1rem;
-  --text-lg: 1.25rem;
-  --text-xl: 1.5rem;
+  /* Type: Exo (UWS headings) for titles, labels and numbers;
+     Atkinson Hyperlegible Next for reading. Minor-third scale from 17 px. */
+  --font-display: 'Exo Variable', 'Segoe UI', sans-serif;
+  --font-sans: 'Atkinson Hyperlegible Next Variable', 'Segoe UI', sans-serif;
+  --text-xs: 0.8125rem; /* 13 */
+  --text-sm: 0.9375rem; /* 15 */
+  --text-md: 1.0625rem; /* 17 */
+  --text-lg: 1.25rem; /* 20 */
+  --text-xl: 1.5rem; /* 24 */
+  --text-2xl: 1.8125rem; /* 29 */
+  --text-3xl: 2.1875rem; /* 35 */
 
   /* Spacing (4 px grid) */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
   --space-4: 1rem;
+  --space-5: 1.25rem;
   --space-6: 1.5rem;
   --space-8: 2rem;
+  --space-10: 2.5rem;
 
-  /* Shape and elevation */
+  /* Shape: radius grows with the size of the thing */
   --radius-sm: 6px;
-  --radius-md: 12px;
+  --radius-md: 10px;
+  --radius-lg: 20px;
   --radius-full: 999px;
-  --shadow-raised: 0 4px 12px rgb(20 33 61 / 0.25);
+
+  /* Elevation: three levels, tinted with the slate ink */
+  --shadow-1: 0 1px 2px rgb(34 34 46 / 0.12), 0 1px 3px rgb(34 34 46 / 0.08);
+  --shadow-2: 0 4px 12px rgb(34 34 46 / 0.18);
+  --shadow-3: 0 12px 32px rgb(34 34 46 / 0.28);
+  --shadow-raised: var(--shadow-2);
 
   /* Layout */
   --touch-target: 48px;
@@ -75,6 +107,58 @@
   /* Height of the offline banner: 0 until the banner is shown (global.css) */
   --banner-height: 0px;
 
-  /* Motion */
+  /* Motion: fast and purposeful. prefers-reduced-motion turns it off (global.css). */
   --duration-fast: 150ms;
+  --duration-base: 200ms;
+  --duration-slow: 250ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* A light spring (slight overshoot) for sheets, as a CSS linear() curve */
+  --ease-spring: linear(
+    0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 12.9%, 0.938 16.7%, 1.017 19.4%, 1.067, 1.099 24.3%,
+    1.108 26%, 1.097 28.4%, 1.064 31.8%, 1.003 39%, 0.983 43.4%, 0.996 58%, 1
+  );
+}
+
+/* Dark theme: same roles, tuned for a dark ground. Applied when the user
+   picks "Dark", or follows the system when the choice is "System". */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --color-bg: #171a21;
+  --color-surface: #222733;
+  --color-surface-sunken: #1c2029;
+  --color-text: #eef0f3;
+  --color-text-muted: #a9b1bf;
+  --color-border: #363d4b;
+  --color-border-strong: #6e788b;
+
+  --color-brand: #11141a;
+  --color-on-brand: #eef0f3;
+  --color-on-brand-muted: #a9b1bf;
+
+  --color-focus: #8ab4ff;
+  --color-danger: #ff4d6d;
+  --color-on-danger: #22222e;
+  --color-success: #2fc4a8;
+  --color-on-success: #11141a;
+
+  --color-status-new: #ff4d6d;
+  --color-status-new-bg: #3d1520;
+  --color-status-new-text: #ffb3c1;
+  --color-status-progress-bg: #3a3214;
+  --color-status-progress-text: #ffe680;
+  --color-status-resolved: #2fc4a8;
+  --color-status-resolved-bg: #123a33;
+  --color-status-resolved-text: #9be8d6;
+
+  --color-map-user: #8ab4ff;
+  --color-map-scrim: rgb(34 39 51 / 0.94);
+  /* OSM tiles are drawn for daylight: invert them, keep the hues */
+  --map-tile-filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.85);
+
+  --color-backdrop: rgb(0 0 0 / 0.7);
+
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-2: 0 4px 12px rgb(0 0 0 / 0.5);
+  --shadow-3: 0 12px 32px rgb(0 0 0 / 0.6);
 }

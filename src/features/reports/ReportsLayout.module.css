@@ -1,0 +1,22 @@
+/* Tablet: list on the left (scrolls on its own), detail on the right */
+.split {
+  display: grid;
+  grid-template-columns: minmax(320px, 2fr) 3fr;
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.listPane {
+  position: sticky;
+  top: calc(var(--space-4) + var(--banner-height));
+  max-height: calc(100dvh - var(--nav-height) - var(--banner-height) - var(--space-8));
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* room for the focus ring of the rows */
+  padding: 3px;
+}
+
+.detailPane {
+  min-width: 0;
+}

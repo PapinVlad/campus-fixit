@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <!-- Campus FixIt: a map pin (where) with a tick (fixed) -->
-  <rect width="512" height="512" rx="112" fill="#14213d"/>
-  <path fill="#fca311" d="M256 92c-70 0-126 56-126 126 0 92 126 206 126 206s126-114 126-206c0-70-56-126-126-126z"/>
-  <path fill="none" stroke="#14213d" stroke-width="34" stroke-linecap="round" stroke-linejoin="round" d="M200 220l40 40 74-78"/>
+  <rect width="512" height="512" rx="112" fill="#293342"/>
+  <path fill="#ffd200" d="M256 92c-70 0-126 56-126 126 0 92 126 206 126 206s126-114 126-206c0-70-56-126-126-126z"/>
+  <path fill="none" stroke="#293342" stroke-width="34" stroke-linecap="round" stroke-linejoin="round" d="M200 220l40 40 74-78"/>
 </svg>

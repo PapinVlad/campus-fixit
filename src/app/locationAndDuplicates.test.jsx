@@ -27,7 +27,9 @@ function renderAt(path) {
 }
 
 async function fillForm(user, { category = 'lighting', title = 'Lamp is out' } = {}) {
-  await user.selectOptions(await screen.findByLabelText('Category'), category)
+  // Categories are radio tiles; the value is the category id.
+  const tiles = await screen.findByRole('group', { name: 'Category' })
+  await user.click(tiles.querySelector(`input[value="${category}"]`))
   await user.type(screen.getByLabelText('Title'), title)
 }
 

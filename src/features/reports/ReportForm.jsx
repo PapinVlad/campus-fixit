@@ -10,6 +10,7 @@ import controls from '../../styles/controls.module.css'
 import EvidenceCamera from '../camera/EvidenceCamera.jsx'
 import LocationPicker from '../map/LocationPicker.jsx'
 import { CATEGORIES } from './categories.js'
+import CategoryIcon from './CategoryIcon.jsx'
 import PhotoLocationChoice from './PhotoLocationChoice.jsx'
 import styles from './ReportForm.module.css'
 
@@ -171,31 +172,35 @@ export default function ReportForm({
   return (
     // noValidate: our own messages are shown instead of the browser bubbles.
     <form className={styles.form} onSubmit={handleSubmit} noValidate>
-      <div className={controls.field}>
-        <label className={controls.label} htmlFor="report-form-category">
-          Category
-        </label>
-        <select
-          id="report-form-category"
-          className={controls.input}
-          value={category}
-          onChange={(event) => setCategory(event.target.value)}
-          aria-invalid={Boolean(errors.category)}
-          aria-describedby={errors.category ? 'report-form-category-error' : undefined}
-        >
-          <option value="">Choose a category</option>
+      {/* Categories as big icon tiles (radio buttons): faster to hit than a
+          drop-down, and the icon is the same one the map and lists use. */}
+      <fieldset
+        className={styles.categories}
+        aria-invalid={Boolean(errors.category)}
+        aria-describedby={errors.category ? 'report-form-category-error' : undefined}
+      >
+        <legend className={controls.label}>Category</legend>
+        <div className={styles.tiles}>
           {CATEGORIES.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.label}
-            </option>
+            <label key={item.id} className={styles.tile} data-category={item.id}>
+              <input
+                type="radio"
+                name="category"
+                value={item.id}
+                checked={category === item.id}
+                onChange={() => setCategory(item.id)}
+              />
+              <CategoryIcon category={item.id} size="lg" />
+              <span className={styles.tileLabel}>{item.label}</span>
+            </label>
           ))}
-        </select>
+        </div>
         {errors.category && (
           <p id="report-form-category-error" className={controls.error}>
             {errors.category}
           </p>
         )}
-      </div>
+      </fieldset>
 
       <div className={controls.field}>
         <label className={controls.label} htmlFor="report-form-title">

@@ -70,7 +70,7 @@ describe('Offline queue', () => {
     setOnLine(false)
     renderAt('/capture')
 
-    await user.selectOptions(await screen.findByLabelText('Category'), 'lighting')
+    await user.click(await screen.findByRole('radio', { name: 'Lighting' }))
     await user.type(screen.getByLabelText('Title'), 'Broken street light')
     await user.click(screen.getByRole('button', { name: 'Save report' }))
 
@@ -82,7 +82,7 @@ describe('Offline queue', () => {
     const user = userEvent.setup()
     renderAt('/capture')
 
-    await user.selectOptions(await screen.findByLabelText('Category'), 'lighting')
+    await user.click(await screen.findByRole('radio', { name: 'Lighting' }))
     await user.type(screen.getByLabelText('Title'), 'Broken street light')
     await user.click(screen.getByRole('button', { name: 'Save report' }))
 

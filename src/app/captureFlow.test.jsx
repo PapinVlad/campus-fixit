@@ -136,7 +136,7 @@ describe('Capture flow', () => {
 
     await user.click(screen.getByRole('button', { name: 'Upload a photo instead' }))
 
-    expect(screen.getByLabelText('Category')).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Category' })).toBeInTheDocument()
     expect(screen.getByLabelText('Upload a photo from your device')).toBeInTheDocument()
   })
 
@@ -237,7 +237,7 @@ describe('Capture flow', () => {
     renderCapture()
 
     await user.click(screen.getByRole('button', { name: 'Upload a photo instead' }))
-    await user.selectOptions(screen.getByLabelText('Category'), 'litter')
+    await user.click(screen.getByRole('radio', { name: 'Litter & fly-tipping' }))
     await user.type(screen.getByLabelText('Title'), 'Overflowing bin')
     await user.click(screen.getByRole('button', { name: 'Save report' }))
 

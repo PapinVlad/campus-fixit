@@ -33,3 +33,22 @@ export function formatClock(timestamp) {
 export function formatDateTime(timestamp) {
   return dateTimeFormat.format(timestamp)
 }
+
+// How long a report has been waiting, for the Queue's age column.
+// short: "12m", "5h", "6d"; long: "12 minutes", "5 hours", "6 days" (read out).
+export function formatAge(timestamp, now = Date.now()) {
+  const elapsed = Math.max(0, now - timestamp)
+  let value
+  let unit
+  if (elapsed < HOUR) {
+    value = Math.max(1, Math.floor(elapsed / MINUTE))
+    unit = 'minute'
+  } else if (elapsed < DAY) {
+    value = Math.floor(elapsed / HOUR)
+    unit = 'hour'
+  } else {
+    value = Math.floor(elapsed / DAY)
+    unit = 'day'
+  }
+  return { short: `${value}${unit[0]}`, long: `${value} ${unit}${value === 1 ? '' : 's'}` }
+}

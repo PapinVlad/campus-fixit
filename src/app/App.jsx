@@ -4,10 +4,11 @@ import OfflineBanner from '../components/OfflineBanner.jsx'
 import UpdatePrompt from '../components/UpdatePrompt.jsx'
 import AuthGate from '../features/auth/AuthGate.jsx'
 import AuthProvider from '../features/auth/AuthProvider.jsx'
-import ReportListScreen from '../features/reports/ReportListScreen.jsx'
+import ReportsLayout, { NoReportSelected } from '../features/reports/ReportsLayout.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { useOnlineStatus } from '../hooks/useOnlineStatus.js'
 import { useSync } from '../hooks/useSync.js'
+import { useTheme } from '../hooks/useTheme.js'
 import { requestPersistentStorage } from '../lib/storage.js'
 import AppLayout from './AppLayout.jsx'
 
@@ -44,6 +45,8 @@ function AppContent() {
   const { online } = useOnlineStatus()
   const signedInUserId = auth.status === 'signed_in' ? auth.user.id : null
   const sentCount = useSync({ online, userId: signedInUserId })
+  // Keeps <html data-theme> in step with Settings → Appearance and the system.
+  useTheme()
 
   return (
     <>
@@ -59,8 +62,11 @@ function AppContent() {
             {/* Screens that share the shell with the bottom navigation */}
             <Route element={<AppLayout />}>
               <Route index element={<MapScreen />} />
-              <Route path="reports" element={<ReportListScreen />} />
-              <Route path="reports/:id" element={<ReportDetailScreen />} />
+              {/* List and detail: one at a time on a phone, side by side on a tablet */}
+              <Route path="reports" element={<ReportsLayout />}>
+                <Route index element={<NoReportSelected />} />
+                <Route path=":id" element={<ReportDetailScreen />} />
+              </Route>
               <Route path="reports/:id/edit" element={<ReportEditScreen />} />
               {/* Estates only: the screen sends anyone else to the map. */}
               <Route path="queue" element={<QueueScreen />} />

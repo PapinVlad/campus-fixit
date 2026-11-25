@@ -1,0 +1,167 @@
+// DEMO MODE ONLY. The fixed demo data for report screenshots (S5–S8).
+// Keep it stable so screenshots from different sessions match.
+// Names are invented demo accounts, not real people.
+
+export const DEMO_PEOPLE = {
+  reporter: {
+    id: 'demo-reporter',
+    email: 'amira.khan@studentmail.uws.ac.uk',
+    full_name: 'Amira Khan',
+    role: 'reporter',
+  },
+  estates: {
+    id: 'demo-estates',
+    email: 'gordon.reid@uws.ac.uk',
+    full_name: 'Gordon Reid',
+    role: 'estates',
+  },
+  other: {
+    id: 'demo-other',
+    email: 'jamie.wilson@studentmail.uws.ac.uk',
+    full_name: 'Jamie Wilson',
+    role: 'reporter',
+  },
+}
+
+const MINUTE = 60 * 1000
+const HOUR = 60 * MINUTE
+const DAY = 24 * HOUR
+
+// ago: how long before "now" the report was made. history: status steps
+// after "Reported" ([to, after, note?] with after = time since creation).
+// photos: files in tools/demo/photos/ (kind before / after).
+export const DEMO_REPORTS = [
+  {
+    key: 'lamp',
+    reporter: 'reporter',
+    category: 'lighting',
+    title: 'Lamp post out on the path to the Library',
+    description:
+      'The second lamp post from the High Street gate is completely dark. The path is very dim after 4 pm and people are using phone torches.',
+    lat: 55.84405,
+    lng: -4.42915,
+    accuracy: 6,
+    heading: 35,
+    tilt: 12,
+    ago: 6 * DAY,
+    history: [],
+    photos: [{ file: 'lamp-before.jpg', kind: 'before' }],
+  },
+  {
+    key: 'paving',
+    reporter: 'other',
+    category: 'paths',
+    title: 'Cracked paving slab by the main entrance',
+    description: 'Raised edge about 2 cm, right where people walk in. Someone nearly tripped this morning.',
+    lat: 55.84352,
+    lng: -4.43038,
+    accuracy: 4,
+    heading: 190,
+    tilt: -38,
+    ago: 4 * DAY,
+    history: [['in_progress', 3 * HOUR]],
+    photos: [{ file: 'paving-before.jpg', kind: 'before' }],
+  },
+  {
+    key: 'bench',
+    reporter: 'reporter',
+    category: 'furniture',
+    title: 'Broken slat on the bench outside the Student Union',
+    description: 'The middle seat slat has snapped and has a sharp edge.',
+    lat: 55.84428,
+    lng: -4.43092,
+    accuracy: 8,
+    heading: 270,
+    tilt: -20,
+    ago: 2 * DAY,
+    history: [],
+    photos: [{ file: 'bench-before.jpg', kind: 'before' }],
+  },
+  {
+    key: 'bins',
+    reporter: 'reporter',
+    category: 'litter',
+    title: 'Overflowing bins at the Storie Street car park',
+    description: 'Both bins are full and rubbish is blowing across the car park.',
+    lat: 55.84318,
+    lng: -4.42856,
+    accuracy: 11,
+    heading: 120,
+    tilt: -8,
+    ago: 5 * HOUR,
+    history: [],
+    photos: [{ file: 'bins-before.jpg', kind: 'before' }],
+  },
+  {
+    key: 'graffiti',
+    reporter: 'other',
+    category: 'graffiti',
+    title: 'Graffiti on the wall beside the bike shelter',
+    description: 'Spray paint tags across about three metres of the brick wall.',
+    lat: 55.8446,
+    lng: -4.42975,
+    accuracy: 7,
+    heading: 80,
+    tilt: 2,
+    ago: 3 * DAY,
+    history: [['in_progress', 20 * HOUR]],
+    photos: [{ file: 'graffiti-before.jpg', kind: 'before' }],
+  },
+  {
+    key: 'sign',
+    reporter: 'other',
+    category: 'signage',
+    title: 'Faded fire-exit sign in stairwell B',
+    description: 'The running-man sign above the ground floor door is almost white and hard to see.',
+    lat: 55.84372,
+    lng: -4.42948,
+    accuracy: 15,
+    heading: 0,
+    tilt: 25,
+    ago: 9 * DAY,
+    history: [
+      ['in_progress', 1 * DAY],
+      ['resolved', 8 * DAY, null],
+    ],
+    photos: [
+      { file: 'sign-before.jpg', kind: 'before' },
+      { file: 'sign-after.jpg', kind: 'after' },
+    ],
+  },
+  {
+    key: 'rack',
+    reporter: 'reporter',
+    category: 'bike_parking',
+    title: "Bent bike rack: a wheel won't fit",
+    description: 'The third stand from the left is bent inwards, so a bike cannot be locked to it.',
+    lat: 55.84468,
+    lng: -4.43012,
+    accuracy: 5,
+    heading: 225,
+    tilt: -15,
+    ago: 8 * DAY,
+    history: [
+      ['in_progress', 2 * DAY],
+      ['resolved', 7 * DAY, null],
+    ],
+    photos: [
+      { file: 'rack-before.jpg', kind: 'before' },
+      { file: 'rack-after.jpg', kind: 'after' },
+    ],
+  },
+  {
+    key: 'ramp',
+    reporter: 'reporter',
+    category: 'accessibility',
+    title: 'Loose handrail on the Library ramp',
+    description: 'The handrail on the right moves when you lean on it. The top bracket looks pulled out.',
+    lat: 55.84392,
+    lng: -4.42885,
+    accuracy: 6,
+    heading: 315,
+    tilt: -5,
+    ago: 40 * MINUTE,
+    history: [],
+    photos: [{ file: 'ramp-before.jpg', kind: 'before' }],
+  },
+]

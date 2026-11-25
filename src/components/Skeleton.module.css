@@ -1,0 +1,58 @@
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--color-border);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  background: var(--color-surface);
+}
+
+.thumb,
+.line {
+  display: block;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+}
+
+.thumb {
+  flex: none;
+  width: 64px;
+  height: 64px;
+}
+
+.lines {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.line {
+  height: 14px;
+}
+
+.short {
+  width: 55%;
+}
+
+/* A slow pulse only for users who allow motion */
+@media (prefers-reduced-motion: no-preference) {
+  .thumb,
+  .line {
+    animation: pulse 1.4s ease-in-out infinite;
+  }
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.55;
+  }
+}

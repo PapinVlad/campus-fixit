@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { HAPTICS, vibrate } from '../../lib/haptics.js'
 import CameraProblem from './CameraProblem.jsx'
 import styles from './CameraView.module.css'
 
@@ -15,6 +17,15 @@ export default function CameraView({
   onUseFilePicker,
   children,
 }) {
+  // Each shot replays a short white flash (a new key restarts the animation).
+  const [shots, setShots] = useState(0)
+
+  function handleShutter() {
+    vibrate(HAPTICS.shutter)
+    setShots((count) => count + 1)
+    onShutter()
+  }
+
   return (
     <div className={styles.camera}>
       {/* playsInline: iOS would otherwise open the video in its own player.
@@ -34,10 +45,14 @@ export default function CameraView({
             type="button"
             className={styles.shutter}
             aria-label="Take photo"
-            onClick={onShutter}
-          />
+            onClick={handleShutter}
+          >
+            <span className={styles.shutterCore} />
+          </button>
         </>
       )}
+
+      {shots > 0 && <span key={shots} className={styles.flash} aria-hidden="true" />}
 
       {PROBLEM_STATUSES.includes(status) && (
         <CameraProblem

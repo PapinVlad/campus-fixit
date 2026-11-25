@@ -1,23 +1,33 @@
+/* Outlined (status pills are filled), so sync never reads as a status */
 .badge {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
-  padding: 1px var(--space-2);
-  border: 1px solid currentcolor;
+  gap: 5px;
+  min-height: 26px;
+  padding: 2px var(--space-2);
+  border: 1.5px solid currentcolor;
   border-radius: var(--radius-full);
+  font-family: var(--font-display);
   font-size: var(--text-xs);
   font-weight: 600;
+  line-height: 1.2;
   white-space: nowrap;
   background: var(--color-surface);
 }
 
 /* Class names match the syncStatus values stored in the database */
 .pending {
-  color: var(--color-status-progress-text);
+  color: var(--color-text-muted);
+  border-style: dashed;
 }
 
 .sent {
   color: var(--color-status-resolved-text);
+}
+
+:root[data-theme='light'] .sent,
+:root:not([data-theme]) .sent {
+  color: var(--color-success);
 }
 
 .local {
@@ -28,24 +38,29 @@
   color: var(--color-danger);
 }
 
-/* Played once when the status changes on screen (pending → sent).
-   The global prefers-reduced-motion rule switches it off. */
+/* A change while on screen (pending → sent): the new label fades in from
+   slightly below and the pill briefly fills. The global
+   prefers-reduced-motion rule switches it off. */
 .changed {
-  animation: sync-pop 600ms ease-out;
+  animation: sync-change var(--duration-slow) var(--ease-out);
 }
 
-@keyframes sync-pop {
-  0% {
-    transform: scale(1);
-    background: var(--color-status-resolved-bg);
-  }
+.sent.changed {
+  animation:
+    sync-change var(--duration-slow) var(--ease-out),
+    sync-fill 900ms var(--ease-out);
+}
 
-  40% {
-    transform: scale(1.2);
-    background: var(--color-status-resolved-bg);
+@keyframes sync-change {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
   }
+}
 
-  100% {
-    transform: scale(1);
+@keyframes sync-fill {
+  0%,
+  30% {
+    background: var(--color-status-resolved-bg);
   }
 }

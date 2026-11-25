@@ -6,6 +6,7 @@ import {
   resolveReport,
   takeOnReport,
 } from '../../db/reportsRepository.js'
+import { HAPTICS, vibrate } from '../../lib/haptics.js'
 import controls from '../../styles/controls.module.css'
 import EvidenceCamera from '../camera/EvidenceCamera.jsx'
 import DuplicatePicker from './DuplicatePicker.jsx'
@@ -34,6 +35,8 @@ export default function EstatesActions({ report, photos, userId }) {
     setSaveFailed(false)
     try {
       await step()
+      // A short buzz confirms the status change (the pill animates too)
+      vibrate(HAPTICS.statusChange)
       setSheet(null)
     } catch {
       setSaveFailed(true)
@@ -63,8 +66,13 @@ export default function EstatesActions({ report, photos, userId }) {
             Take on
           </button>
         )}
+        {/* One hi-vis button: the next step for this report (Take on, then Resolve) */}
         {isOpen && (
-          <button type="button" className={controls.button} onClick={() => setSheet('resolve')}>
+          <button
+            type="button"
+            className={report.status === 'in_progress' ? controls.primary : controls.button}
+            onClick={() => setSheet('resolve')}
+          >
             <CheckCircle2 aria-hidden="true" size={18} />
             Resolve
           </button>
@@ -95,7 +103,13 @@ export default function EstatesActions({ report, photos, userId }) {
           setSheet(null)
           setCameraOpen(true)
         }}
-        onPhoto={(photo) => resolveReport(report.id, photo, userId).then(() => setSheet(null))}
+        // Errors go back to the sheet, which shows its own message.
+        onPhoto={(photo) =>
+          resolveReport(report.id, photo, userId).then(() => {
+            vibrate(HAPTICS.statusChange)
+            setSheet(null)
+          })
+        }
         onCancel={() => setSheet(null)}
       />
 

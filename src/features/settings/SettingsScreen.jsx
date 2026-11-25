@@ -2,9 +2,11 @@ import { ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 import { useRecipients } from '../../hooks/useRecipients.js'
 import { useRole } from '../../hooks/useRole.js'
+import controls from '../../styles/controls.module.css'
 import CategoryChip from '../reports/CategoryChip.jsx'
 import { CATEGORIES, getCategoryLabel } from '../reports/categories.js'
 import AccountSection from './AccountSection.jsx'
+import AppearanceSection from './AppearanceSection.jsx'
 import RecipientEditor from './RecipientEditor.jsx'
 import styles from './SettingsScreen.module.css'
 import StorageSection from './StorageSection.jsx'
@@ -20,7 +22,7 @@ export default function SettingsScreen() {
 
   return (
     <section className={styles.screen}>
-      <h1 className={styles.heading}>Settings</h1>
+      <h1 className={controls.screenTitle}>Settings</h1>
 
       <AccountSection />
 
@@ -71,6 +73,8 @@ export default function SettingsScreen() {
           )}
         </section>
       )}
+
+      <AppearanceSection />
 
       <StorageSection />
 

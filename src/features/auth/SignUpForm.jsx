@@ -71,6 +71,7 @@ export default function SignUpForm({ online }) {
         label="UWS email"
         hint="@studentmail.uws.ac.uk or @uws.ac.uk"
         type="email"
+        spellCheck={false}
         autoComplete="email"
         inputMode="email"
         value={email}

@@ -6,13 +6,17 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "postbuild": "node tools/demo/check-demo-absent.mjs",
     "preview": "vite preview",
+    "demo": "vite --config tools/demo/vite.demo.config.js",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint .",
     "generate-pwa-assets": "pwa-assets-generator"
   },
   "dependencies": {
+    "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.0",
+    "@fontsource-variable/exo": "^5.3.0",
     "@supabase/supabase-js": "^2.119.2",
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^4.4.0",

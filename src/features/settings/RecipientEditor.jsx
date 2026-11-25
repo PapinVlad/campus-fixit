@@ -127,6 +127,7 @@ export default function RecipientEditor({ category, recipient, onClose }) {
           <input
             id="recipient-email"
             type="email"
+            spellCheck={false}
             inputMode="email"
             className={controls.input}
             autoComplete="off"

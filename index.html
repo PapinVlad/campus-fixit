@@ -8,7 +8,20 @@
       name="description"
       content="Report faults on the UWS campus with a photo, location and camera direction. Works offline."
     />
-    <meta name="theme-color" content="#14213d" />
+    <meta name="theme-color" content="#293342" />
+    <!-- Applies the saved theme before the first paint, so a dark-theme user
+         never sees a white flash. Same key and rules as src/hooks/useTheme.js. -->
+    <script>
+      try {
+        var choice = localStorage.getItem('campus-fixit-theme') || 'system'
+        var dark =
+          choice === 'dark' ||
+          (choice === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+      } catch (error) {
+        document.documentElement.dataset.theme = 'light'
+      }
+    </script>
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/logo.svg" sizes="any" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon-180x180.png" />

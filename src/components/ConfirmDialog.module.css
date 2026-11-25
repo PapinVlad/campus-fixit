@@ -1,19 +1,40 @@
+/* A centred card. Scales in from 96 % (origin: the centre, where it sits);
+   same @starting-style technique as BottomSheet. */
 .dialog {
   width: min(calc(100vw - 2 * var(--space-4)), 400px);
   padding: var(--space-6);
   border: none;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   color: var(--color-text);
   background: var(--color-surface);
-  box-shadow: var(--shadow-raised);
+  box-shadow: var(--shadow-3);
+  opacity: 0;
+  transform: scale(0.96);
+  transition:
+    opacity var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out),
+    overlay var(--duration-fast) allow-discrete,
+    display var(--duration-fast) allow-discrete;
+}
+
+.dialog[open] {
+  opacity: 1;
+  transform: none;
+}
+
+@starting-style {
+  .dialog[open] {
+    opacity: 0;
+    transform: scale(0.96);
+  }
 }
 
 .dialog::backdrop {
-  background: rgb(20 33 61 / 0.6);
+  background: var(--color-backdrop);
 }
 
 .title {
-  font-size: var(--text-lg);
+  font-size: var(--text-xl);
 }
 
 .message {
@@ -23,6 +44,7 @@
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-3);
   margin-top: var(--space-6);

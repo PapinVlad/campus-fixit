@@ -24,10 +24,13 @@ export default function SyncBadge({ syncStatus, syncError = null }) {
   const { label, Icon } = SYNC_STATES[state] ?? SYNC_STATES.local
 
   return (
+    // key={state}: each new state remounts the pill, so the change animation
+    // plays again for every step (pending → sent → pending …).
     <span
+      key={state}
       className={`${styles.badge} ${styles[state] ?? styles.local} ${hasChanged ? styles.changed : ''}`}
     >
-      <Icon aria-hidden="true" size={12} />
+      <Icon aria-hidden="true" size={14} strokeWidth={2.5} />
       {label}
     </span>
   )

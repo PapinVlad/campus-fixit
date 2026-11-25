@@ -8,8 +8,9 @@ const HIT_SIZE = 44 // px: the tappable square around the visible dot
 
 // One report on the map. The pin is a piece of HTML (Leaflet "divIcon")
 // instead of the default marker image, so CSS can colour it:
-// fill = category, outline = status (solid / dashed / green with a tick),
-// an extra ring = one of the signed-in user's own reports.
+// icon + fill = category (icon from PinIconSprite), outline = status
+// (solid / dashed / teal with a tick), an extra ring = one of the signed-in
+// user's own reports.
 export default function ReportPin({ report, selected, mine = false, onSelect }) {
   // A new icon object makes Leaflet rebuild the marker's HTML, so it is only
   // created again when something visible has changed.
@@ -17,7 +18,7 @@ export default function ReportPin({ report, selected, mine = false, onSelect }) 
     () =>
       L.divIcon({
         className: styles.hitArea,
-        html: `<span class="${styles.pin}" data-category="${report.category}" data-status="${report.status}" data-selected="${selected}" data-mine="${mine}"></span>`,
+        html: `<span class="${styles.pin}" data-category="${report.category}" data-status="${report.status}" data-selected="${selected}" data-mine="${mine}"><svg class="${styles.icon}" aria-hidden="true"><use href="#pin-icon-${report.category}"></use></svg></span>`,
         iconSize: [HIT_SIZE, HIT_SIZE],
         iconAnchor: [HIT_SIZE / 2, HIT_SIZE / 2],
       }),

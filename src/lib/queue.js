@@ -1,3 +1,4 @@
+import { formatAge } from './formatTime.js'
 import { distanceMetres } from './location.js'
 
 // Orders the Estates queue. Pure, so it is easy to test.
@@ -21,4 +22,14 @@ export function sortQueue(reports, position = null) {
     }
     return a.report.createdAt - b.report.createdAt
   })
+}
+
+// Counts for the strip above the list (of the reports shown).
+export function summariseQueue(reports, now = Date.now()) {
+  const oldest = reports.reduce((min, report) => Math.min(min, report.createdAt), Infinity)
+  return {
+    newCount: reports.filter((report) => report.status === 'new').length,
+    inProgressCount: reports.filter((report) => report.status === 'in_progress').length,
+    oldest: Number.isFinite(oldest) ? formatAge(oldest, now).long : null,
+  }
 }

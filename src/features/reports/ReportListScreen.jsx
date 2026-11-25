@@ -1,5 +1,8 @@
+import { Camera, SearchX } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
+import EmptyState from '../../components/EmptyState.jsx'
+import Skeleton from '../../components/Skeleton.jsx'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useReports } from '../../hooks/useReports.js'
 import controls from '../../styles/controls.module.css'
@@ -9,7 +12,8 @@ import styles from './ReportListScreen.module.css'
 
 const STATUS_FILTERS = [{ id: '', label: 'All' }, ...STATUSES]
 
-export default function ReportListScreen() {
+// selectedId: the report open next to the list on a tablet (ReportsLayout).
+export default function ReportListScreen({ selectedId = null }) {
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('')
   const [status, setStatus] = useState('')
@@ -25,9 +29,16 @@ export default function ReportListScreen() {
 
   const hasFilters = search !== '' || category !== '' || status !== '' || mineOnly
 
+  function clearFilters() {
+    setSearch('')
+    setCategory('')
+    setStatus('')
+    setMineOnly(false)
+  }
+
   return (
     <section className={styles.screen}>
-      <h1 className={styles.heading}>Reports</h1>
+      <h1 className={controls.screenTitle}>Reports</h1>
 
       <div className={styles.filters}>
         <label className="visually-hidden" htmlFor="report-search">
@@ -37,7 +48,7 @@ export default function ReportListScreen() {
           id="report-search"
           type="search"
           className={controls.input}
-          placeholder="Search title or description"
+          placeholder="Search title or description…"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
@@ -59,12 +70,12 @@ export default function ReportListScreen() {
           ))}
         </select>
 
-        <div className={styles.chips} role="group" aria-label="Filter by status">
+        <div className={`${controls.chipRail} ${styles.chips}`} role="group" aria-label="Filter by status">
           {STATUS_FILTERS.map((item) => (
             <button
               key={item.id}
               type="button"
-              className={styles.chip}
+              className={controls.chip}
               aria-pressed={status === item.id}
               onClick={() => setStatus(item.id)}
             >
@@ -73,7 +84,7 @@ export default function ReportListScreen() {
           ))}
           <button
             type="button"
-            className={styles.chip}
+            className={controls.chip}
             aria-pressed={mineOnly}
             onClick={() => setMineOnly((value) => !value)}
           >
@@ -82,28 +93,42 @@ export default function ReportListScreen() {
         </div>
       </div>
 
-      {!loading && reports.length === 0 && (
-        <div className={styles.empty}>
-          {hasFilters ? (
-            <p>No reports match these filters.</p>
-          ) : (
-            <>
-              <p>No reports yet. Spotted something broken on campus?</p>
+      {loading && <Skeleton rows={4} label="Loading reports…" />}
+
+      {!loading && reports.length === 0 &&
+        (hasFilters ? (
+          <EmptyState
+            icon={SearchX}
+            title="No reports match these filters."
+            action={
+              <button type="button" className={controls.button} onClick={clearFilters}>
+                Clear filters
+              </button>
+            }
+          />
+        ) : (
+          <EmptyState
+            icon={Camera}
+            title="No reports yet."
+            action={
               <Link to="/capture" className={controls.primary}>
                 Create the first report
               </Link>
-            </>
-          )}
-        </div>
-      )}
-
-      <ul className={styles.list}>
-        {reports.map((report) => (
-          <li key={report.id}>
-            <ReportCard report={report} />
-          </li>
+            }
+          >
+            Spotted something broken on campus? A photo and a category is all it takes.
+          </EmptyState>
         ))}
-      </ul>
+
+      {reports.length > 0 && (
+        <ul className={controls.rowList}>
+          {reports.map((report) => (
+            <li key={report.id}>
+              <ReportCard report={report} selected={report.id === selectedId} />
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   )
 }

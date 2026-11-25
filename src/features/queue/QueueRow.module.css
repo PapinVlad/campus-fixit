@@ -1,0 +1,105 @@
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 3.25rem auto 1fr;
+  grid-template-areas:
+    'age icon body'
+    'age icon status';
+  align-items: center;
+  gap: 2px var(--space-3);
+  min-height: 76px;
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  text-decoration: none;
+  color: var(--color-text);
+  background: var(--color-surface);
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+/* The category colour runs down the left edge */
+.row::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: var(--category-color, var(--color-category-other));
+}
+
+.row:active,
+.row[aria-current='true'] {
+  background: var(--color-surface-sunken);
+}
+
+.row[aria-current='true'] {
+  box-shadow: inset -4px 0 0 var(--color-accent);
+}
+
+@media (hover: hover) {
+  .row:hover {
+    background: var(--color-surface-sunken);
+  }
+}
+
+.row:focus-visible {
+  z-index: 1;
+  outline-offset: -3px;
+}
+
+/* The age: the first thing the eye lands on */
+.age {
+  grid-area: age;
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 750;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.row > [aria-hidden='true'] {
+  grid-area: icon;
+}
+
+.body {
+  grid-area: body;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: var(--text-md);
+  line-height: 1.25;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.distance {
+  font-family: var(--font-display);
+  font-weight: 650;
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.status {
+  grid-area: status;
+  display: flex;
+}
+
+/* Wider rows: everything on one line */
+@container (min-width: 520px) {
+  .row {
+    grid-template-columns: 3.25rem auto 1fr auto;
+    grid-template-areas: 'age icon body status';
+  }
+}

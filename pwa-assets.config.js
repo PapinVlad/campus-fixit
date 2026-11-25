@@ -2,7 +2,7 @@ import { defineConfig, minimal2023Preset } from '@vite-pwa/assets-generator/conf
 
 // Run `npm run generate-pwa-assets` after changing public/logo.svg.
 // The generated PNGs are committed, so the Vercel build needs no image tooling.
-const BRAND_NAVY = '#14213d'
+const BRAND_NAVY = '#293342'
 
 export default defineConfig({
   preset: {
