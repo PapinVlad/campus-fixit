@@ -14,7 +14,7 @@ Built for UWS COMP10013 Dynamic Web Technologies (CW01).
 |---|---|---|
 | ![Map](.github/readme/map.png) | ![Detail](.github/readme/detail.png) | ![Queue](.github/readme/queue.png) |
 
-<!-- Screenshots: add three phone-sized captures as .github/readme/map.png, detail.png, queue.png (docs/ is not in Git). -->
+Screenshots taken in demo mode (`npm run demo`) with fake backend data; same UI code as production. Demo photos: Wikimedia Commons, see [tools/demo/photos/README.md](tools/demo/photos/README.md) for authors and licences.
 
 - **Live app:** https://YOUR-PROJECT.vercel.app <!-- fill in -->
 - **Demo accounts** (for the marker):

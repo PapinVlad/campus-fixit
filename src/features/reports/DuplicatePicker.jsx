@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import BottomSheet from '../../components/BottomSheet.jsx'
 import { findNearbyOpenReports } from '../../db/reportsRepository.js'
 import { formatRelativeTime } from '../../lib/formatTime.js'
+import { hasLocation } from '../../lib/location.js'
 import styles from './DuplicatePicker.module.css'
 
 const RADIUS_M = 50
@@ -15,15 +16,15 @@ export default function DuplicatePicker({ open, report, onPick, onCancel }) {
     [open, report],
   )
 
-  const hasLocation = report.lat != null && report.lng != null
+  const located = hasLocation(report)
 
   return (
     <BottomSheet open={open} title="Mark as duplicate" onClose={onCancel}>
-      {!hasLocation && (
+      {!located && (
         <p>This report has no location, so reports nearby cannot be found.</p>
       )}
 
-      {hasLocation && candidates?.length === 0 && (
+      {located && candidates?.length === 0 && (
         <p>No open report of the same category within {RADIUS_M} m.</p>
       )}
 

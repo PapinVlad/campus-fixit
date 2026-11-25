@@ -11,13 +11,19 @@ export function distanceMetres(a, b) {
   return Math.sqrt(north * north + east * east)
 }
 
+// True when a report (or photo) can be put on a map. `!= null` also covers
+// `undefined` in rows saved by older versions.
+export function hasLocation(item) {
+  return item.lat != null && item.lng != null
+}
+
 // Where is the report? In order: the first photo that has a location (a
 // camera photo's GPS fix, or what the user chose for an uploaded photo),
 // then a point the user set on the map, then `current`: what was known
 // anyway (the "Add my location" fix, or the saved location on edit).
 // Returns { lat, lng, accuracy, locationSource }, all null when nothing is known.
 export function pickReportLocation({ photos = [], manual = null, current = null }) {
-  const located = photos.find((photo) => photo.lat != null && photo.lng != null)
+  const located = photos.find(hasLocation)
   if (located) {
     return {
       lat: located.lat,

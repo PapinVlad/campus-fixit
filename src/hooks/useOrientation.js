@@ -22,6 +22,7 @@ export function useOrientation() {
   const [needsCalibration, setNeedsCalibration] = useState(false)
   // Holds the function that removes the listeners added by request().
   const removeListenersRef = useRef(null)
+  const mountedRef = useRef(false)
 
   const stop = useCallback(() => {
     removeListenersRef.current?.()
@@ -38,6 +39,8 @@ export function useOrientation() {
     if (typeof DeviceOrientationEvent.requestPermission === 'function') {
       try {
         const answer = await DeviceOrientationEvent.requestPermission()
+        // The screen was closed while the iOS prompt was open: add nothing.
+        if (!mountedRef.current) return
         if (answer !== 'granted') {
           setStatus('denied')
           return
@@ -60,7 +63,12 @@ export function useOrientation() {
       // "absolute" = alpha is measured from north (uses the magnetometer).
       // A plain deviceorientation event may count from wherever the phone
       // pointed when the page opened.
-      const isAbsolute = event.type === 'deviceorientationabsolute' || event.absolute === true
+      // iOS sends plain deviceorientation events, but its webkitCompassHeading
+      // is north-referenced, so those count as absolute too.
+      const isAbsolute =
+        event.type === 'deviceorientationabsolute' ||
+        event.absolute === true ||
+        typeof event.webkitCompassHeading === 'number'
       // Once north-referenced readings arrive, ignore the relative ones.
       if (smoothed.isAbsolute && !isAbsolute) return
 
@@ -115,7 +123,13 @@ export function useOrientation() {
   }, [stop])
 
   // Remove the listeners when the component goes away.
-  useEffect(() => stop, [stop])
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      stop()
+    }
+  }, [stop])
 
   return { ...reading, needsCalibration, status, request, stop }
 }

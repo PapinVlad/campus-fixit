@@ -5,6 +5,7 @@ import { useAuth } from '../../hooks/useAuth.js'
 import { useGeolocation } from '../../hooks/useGeolocation.js'
 import { useOnlineStatus } from '../../hooks/useOnlineStatus.js'
 import { useReports } from '../../hooks/useReports.js'
+import { hasLocation } from '../../lib/location.js'
 import controls from '../../styles/controls.module.css'
 import ReportCard from '../reports/ReportCard.jsx'
 import MapFilters from './MapFilters.jsx'
@@ -89,7 +90,7 @@ export default function MapScreen() {
   // (If some tiles did load, e.g. from the cache, the map stays.)
   const mapUnavailable = !online && tilesFailed && !tilesLoaded
 
-  const locatedReports = reports.filter((report) => report.lat !== null && report.lng !== null)
+  const locatedReports = reports.filter(hasLocation)
   const hiddenCount = reports.length - locatedReports.length
   // null when nothing is selected (or the selected report was deleted meanwhile).
   const selectedReport = locatedReports.find((report) => report.id === selectedId) ?? null
@@ -138,7 +139,7 @@ export default function MapScreen() {
       <h1 className="visually-hidden">Campus map</h1>
 
       <ReportsMap
-        reports={locatedReports}
+        reports={reports}
         selectedId={selectedId}
         onSelect={setSelectedId}
         userId={userId}

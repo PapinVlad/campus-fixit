@@ -31,6 +31,7 @@ export function useCamera() {
   const streamRef = useRef(null)
   const mountedRef = useRef(false)
   const askedRef = useRef(false) // true while the user wants the camera on
+  const pendingRef = useRef(false) // true while getUserMedia() has not answered
   const [status, setStatus] = useState('idle')
   const [error, setError] = useState(null)
 
@@ -43,6 +44,10 @@ export function useCamera() {
   }, [])
 
   const start = useCallback(async () => {
+    // Already waiting for an answer (a double tap, or "Allow" in the prompt
+    // firing the permission change): a second stream would replace the one
+    // the video shows.
+    if (pendingRef.current) return
     if (!isCameraSupported()) {
       setStatus('unavailable')
       return
@@ -51,6 +56,7 @@ export function useCamera() {
     askedRef.current = true
     setStatus('starting')
     setError(null)
+    pendingRef.current = true
     try {
       const stream = await navigator.mediaDevices.getUserMedia(CONSTRAINTS)
       // The screen was closed while the permission prompt was open.
@@ -64,6 +70,8 @@ export function useCamera() {
     } catch (cameraError) {
       setStatus(STATUS_BY_ERROR_NAME[cameraError.name] ?? 'error')
       setError(cameraError.message)
+    } finally {
+      pendingRef.current = false
     }
   }, [])
 

@@ -189,6 +189,10 @@ export default function ReportForm({
                 value={item.id}
                 checked={category === item.id}
                 onChange={() => setCategory(item.id)}
+                // On each radio too: screen readers announce these on the
+                // focused input, not reliably on the fieldset.
+                aria-invalid={Boolean(errors.category)}
+                aria-describedby={errors.category ? 'report-form-category-error' : undefined}
               />
               <CategoryIcon category={item.id} size="lg" />
               <span className={styles.tileLabel}>{item.label}</span>

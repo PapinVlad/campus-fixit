@@ -116,6 +116,29 @@ describe('useCamera', () => {
     await waitFor(() => expect(result.current.status).toBe('live'))
   })
 
+  it('does not open a second stream when "Allow" in the first prompt fires the change event', async () => {
+    const permissions = mockPermissions({ camera: 'prompt' })
+    let allow
+    const getUserMedia = vi.fn(() => new Promise((resolve) => (allow = resolve)))
+    mockGetUserMedia(getUserMedia)
+    const { result } = renderHook(() => useCamera())
+    await waitFor(() => expect(result.current.permission).toBe('prompt'))
+    let starting
+    act(() => {
+      starting = result.current.start()
+    })
+
+    // The user taps Allow: the permission changes before getUserMedia answers.
+    act(() => permissions.change('camera', 'granted'))
+    await act(async () => {
+      allow(fakeStream())
+      await starting
+    })
+
+    expect(getUserMedia).toHaveBeenCalledTimes(1)
+    expect(result.current.status).toBe('live')
+  })
+
   it('does not start by itself if the camera was never opened', async () => {
     const permissions = mockPermissions({ camera: 'denied' })
     const getUserMedia = vi.fn()

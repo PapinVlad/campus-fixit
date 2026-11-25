@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react'
-import { Navigate, Route, Routes } from 'react-router'
+import { Navigate, Route, Routes, useLocation } from 'react-router'
 import OfflineBanner from '../components/OfflineBanner.jsx'
+import ScreenError from '../components/ScreenError.jsx'
 import UpdatePrompt from '../components/UpdatePrompt.jsx'
 import AuthGate from '../features/auth/AuthGate.jsx'
 import AuthProvider from '../features/auth/AuthProvider.jsx'
@@ -41,6 +42,7 @@ export default function App() {
 // Inside AuthProvider, so the sync knows who is signed in.
 function AppContent() {
   const auth = useAuth()
+  const { pathname } = useLocation()
   // Here, above the routes, so the banner and the sync work on every screen.
   const { online } = useOnlineStatus()
   const signedInUserId = auth.status === 'signed_in' ? auth.user.id : null
@@ -55,30 +57,34 @@ function AppContent() {
 
       {/* Every screen needs a signed-in UWS account. */}
       <AuthGate online={online}>
-        {/* A screen file loads in a few ms (from the service worker cache when
-            offline), so nothing is shown meanwhile. */}
-        <Suspense fallback={null}>
-          <Routes>
-            {/* Screens that share the shell with the bottom navigation */}
-            <Route element={<AppLayout />}>
-              <Route index element={<MapScreen />} />
-              {/* List and detail: one at a time on a phone, side by side on a tablet */}
-              <Route path="reports" element={<ReportsLayout />}>
-                <Route index element={<NoReportSelected />} />
-                <Route path=":id" element={<ReportDetailScreen />} />
+        {/* Catches a screen file that cannot load (the camera screen sits
+            outside AppLayout, which has its own boundary around the shell). */}
+        <ScreenError resetKey={pathname}>
+          {/* A screen file loads in a few ms (from the service worker cache
+              when offline), so nothing is shown meanwhile. */}
+          <Suspense fallback={null}>
+            <Routes>
+              {/* Screens that share the shell with the bottom navigation */}
+              <Route element={<AppLayout />}>
+                <Route index element={<MapScreen />} />
+                {/* List and detail: one at a time on a phone, side by side on a tablet */}
+                <Route path="reports" element={<ReportsLayout />}>
+                  <Route index element={<NoReportSelected />} />
+                  <Route path=":id" element={<ReportDetailScreen />} />
+                </Route>
+                <Route path="reports/:id/edit" element={<ReportEditScreen />} />
+                {/* Estates only: the screen sends anyone else to the map. */}
+                <Route path="queue" element={<QueueScreen />} />
+                <Route path="settings" element={<SettingsScreen />} />
               </Route>
-              <Route path="reports/:id/edit" element={<ReportEditScreen />} />
-              {/* Estates only: the screen sends anyone else to the map. */}
-              <Route path="queue" element={<QueueScreen />} />
-              <Route path="settings" element={<SettingsScreen />} />
-            </Route>
 
-            {/* The camera is full-screen, so it sits outside the shell */}
-            <Route path="capture" element={<CaptureScreen />} />
+              {/* The camera is full-screen, so it sits outside the shell */}
+              <Route path="capture" element={<CaptureScreen />} />
 
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </Suspense>
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </Suspense>
+        </ScreenError>
       </AuthGate>
     </>
   )

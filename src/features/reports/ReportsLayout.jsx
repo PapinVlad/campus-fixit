@@ -21,7 +21,9 @@ export default function ReportsLayout() {
         <ReportListScreen selectedId={id ? Number(id) : null} />
       </div>
       <div className={styles.detailPane}>
-        <Outlet />
+        {/* A new key per report: the detail starts fresh, so an error message
+            or a badge animation never carries over to the next report. */}
+        <Outlet key={id} />
       </div>
     </div>
   )

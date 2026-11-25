@@ -102,6 +102,14 @@ describe('What Estates sees', () => {
     expect(await screen.findByRole('link', { name: 'Queue, 2 open reports' })).toBeInTheDocument()
   })
 
+  it('an empty Queue shows its empty state and no list', async () => {
+    await signInAsEstates()
+    renderAt('/queue')
+
+    expect(await screen.findByRole('heading', { name: 'Nothing waiting.' })).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Open reports' })).toBeNull()
+  })
+
   it('the actions instead of the edit buttons', async () => {
     await signInAsEstates()
     const id = await createReport({ title: 'Lamp out', category: 'lighting' })

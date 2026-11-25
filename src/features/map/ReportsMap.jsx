@@ -1,5 +1,6 @@
 import 'leaflet/dist/leaflet.css'
 import { CircleMarker, MapContainer, TileLayer, useMapEvents } from 'react-leaflet'
+import { hasLocation } from '../../lib/location.js'
 import { isMine } from '../../lib/permissions.js'
 import { getConeStyle } from '../../lib/viewCone.js'
 import { DEFAULT_ZOOM, PAISLEY_CAMPUS, TILE_ATTRIBUTION, TILE_MAX_ZOOM, TILE_URL } from './mapConfig.js'
@@ -16,8 +17,11 @@ function MapEvents({ onClick, onDragStart }) {
 }
 
 // The map with its pins, view cones and "you are here" dot. Used by the Map
-// tab and, on a tablet, next to the Estates queue. `reports` must all have
-// a location. The parent owns the selection and the Leaflet object.
+// tab and, on a tablet, next to the Estates queue. Reports without a location
+// are skipped here. The parent owns the selection and the Leaflet object.
+
+// Default for the optional event props: Leaflet must not get `undefined`.
+const noop = () => {}
 export default function ReportsMap({
   reports,
   selectedId,
@@ -25,10 +29,12 @@ export default function ReportsMap({
   userId = null,
   coords = null,
   onMapReady,
-  onDragStart,
-  onTileLoad,
-  onTileError,
+  onDragStart = noop,
+  onTileLoad = noop,
+  onTileError = noop,
 }) {
+  const located = reports.filter(hasLocation)
+
   return (
     <>
       <PinIconSprite />
@@ -50,7 +56,7 @@ export default function ReportsMap({
         {/* Cones first, so the pins are drawn on top of them. A cone is
             only drawn for a north-referenced heading; a less certain one is
             wider and fainter (getConeStyle). */}
-        {reports.map((report) => {
+        {located.map((report) => {
           const cone = getConeStyle(report)
           return (
             cone && (
@@ -66,7 +72,7 @@ export default function ReportsMap({
           )
         })}
 
-        {reports.map((report) => (
+        {located.map((report) => (
           <ReportPin
             key={report.id}
             report={report}

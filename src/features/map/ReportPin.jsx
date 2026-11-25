@@ -2,6 +2,7 @@ import L from 'leaflet'
 import { useMemo } from 'react'
 import { Marker } from 'react-leaflet'
 import { getCategoryLabel, getStatusLabel } from '../reports/categories.js'
+import { CATEGORY_ICONS } from '../reports/CategoryIcon.jsx'
 import styles from './ReportPin.module.css'
 
 const HIT_SIZE = 44 // px: the tappable square around the visible dot
@@ -14,16 +15,17 @@ const HIT_SIZE = 44 // px: the tappable square around the visible dot
 export default function ReportPin({ report, selected, mine = false, onSelect }) {
   // A new icon object makes Leaflet rebuild the marker's HTML, so it is only
   // created again when something visible has changed.
-  const icon = useMemo(
-    () =>
-      L.divIcon({
-        className: styles.hitArea,
-        html: `<span class="${styles.pin}" data-category="${report.category}" data-status="${report.status}" data-selected="${selected}" data-mine="${mine}"><svg class="${styles.icon}" aria-hidden="true"><use href="#pin-icon-${report.category}"></use></svg></span>`,
-        iconSize: [HIT_SIZE, HIT_SIZE],
-        iconAnchor: [HIT_SIZE / 2, HIT_SIZE / 2],
-      }),
-    [report.category, report.status, selected, mine],
-  )
+  const icon = useMemo(() => {
+    // A category this version does not know (e.g. from an old backup) gets
+    // the "other" icon, like CategoryIcon does, instead of an empty pin.
+    const iconId = CATEGORY_ICONS[report.category] ? report.category : 'other'
+    return L.divIcon({
+      className: styles.hitArea,
+      html: `<span class="${styles.pin}" data-category="${report.category}" data-status="${report.status}" data-selected="${selected}" data-mine="${mine}"><svg class="${styles.icon}" aria-hidden="true"><use href="#pin-icon-${iconId}"></use></svg></span>`,
+      iconSize: [HIT_SIZE, HIT_SIZE],
+      iconAnchor: [HIT_SIZE / 2, HIT_SIZE / 2],
+    })
+  }, [report.category, report.status, selected, mine])
 
   return (
     <Marker

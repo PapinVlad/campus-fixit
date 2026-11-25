@@ -72,6 +72,19 @@ function logDeletion(entity, entityId, reportId) {
   state.deletions.push({ id: state.deletions.length + 1, entity, entity_id: entityId, report_id: reportId, deleted_at: tick() })
 }
 
+// Removes a report with ON DELETE CASCADE for its photos and history.
+function removeReport(id) {
+  if (!state.reports.delete(id)) return
+  for (const [photoId, photo] of state.photos) {
+    if (photo.report_id === id) {
+      state.photos.delete(photoId)
+      logDeletion('photo', photoId, id)
+    }
+  }
+  state.events = state.events.filter((event) => event.report_id !== id)
+  logDeletion('report', id, id)
+}
+
 // Wraps each api function: records the call and throws an injected failure.
 function endpoint(name, handler) {
   return async (...args) => {
@@ -145,17 +158,13 @@ export const fakeApi = {
     changedSince(state.events, 'created_at', since, from, to),
   ),
 
+  // Like the RLS delete policy (0002): only the reporter, only while "new".
+  // Returns whether a row was deleted (0 rows is not an error).
   deleteReportRow: endpoint('deleteReportRow', (id) => {
-    if (!state.reports.delete(id)) return
-    for (const [photoId, photo] of state.photos) {
-      if (photo.report_id === id) {
-        state.photos.delete(photoId)
-        logDeletion('photo', photoId, id)
-      }
-    }
-    // ON DELETE CASCADE on report_events.
-    state.events = state.events.filter((event) => event.report_id !== id)
-    logDeletion('report', id, id)
+    const row = state.reports.get(id)
+    if (!row || row.reporter_id !== state.actingUser || row.status !== 'new') return false
+    removeReport(id)
+    return true
   }),
 
   uploadPhotoFile: endpoint('uploadPhotoFile', (path, blob) => {
@@ -171,9 +180,10 @@ export const fakeApi = {
 
   deletePhotoRow: endpoint('deletePhotoRow', (id) => {
     const photo = state.photos.get(id)
-    if (!photo) return
+    if (!photo) return false
     state.photos.delete(id)
     logDeletion('photo', id, photo.report_id)
+    return true
   }),
 
   removePhotoFiles: endpoint('removePhotoFiles', (paths) => {
@@ -305,8 +315,9 @@ export const fakeServer = {
     }
   },
 
+  // A delete on the server by someone with the right to do it.
   deleteReport(id) {
-    return fakeApi.deleteReportRow(id)
+    removeReport(id)
   },
 
   reset() {

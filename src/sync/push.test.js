@@ -178,7 +178,7 @@ describe('push: retry with backoff', () => {
 })
 
 describe('push: deletes', () => {
-  it('a deleted report removes its files first, then the row', async () => {
+  it('a deleted report removes its row first, then the files', async () => {
     const id = await createReport({ title: 'A', category: 'other' }, [photo()])
     await pushOutbox({ userId: USER })
     const { uuid } = await db.reports.get(id)
@@ -187,9 +187,23 @@ describe('push: deletes', () => {
     await deleteReport(id)
     await pushOutbox({ userId: USER })
 
-    expect(fakeServer.calls).toEqual(['removePhotoFiles', 'deleteReportRow'])
+    expect(fakeServer.calls).toEqual(['deleteReportRow', 'removePhotoFiles'])
     expect(fakeServer.reports.has(uuid)).toBe(false)
     expect(fakeServer.files.size).toBe(0)
+  })
+
+  it('keeps the files when the server refuses the delete (Estates took it on meanwhile)', async () => {
+    const id = await createReport({ title: 'A', category: 'other' }, [photo()])
+    await pushOutbox({ userId: USER })
+    const { uuid } = await db.reports.get(id)
+    fakeServer.editReport(uuid, { status: 'in_progress' })
+
+    await deleteReport(id) // still "new" on this offline device
+    await pushOutbox({ userId: USER })
+
+    expect(fakeServer.reports.has(uuid)).toBe(true)
+    expect(fakeServer.files.size).toBe(1)
+    expect(await db.outbox.count()).toBe(0)
   })
 
   it('a report deleted before it was ever sent is never created on the server', async () => {

@@ -65,8 +65,11 @@ export async function fetchProfiles() {
   return check(await supabase.from('profiles').select('id, email, full_name, role'))
 }
 
+// Returns whether a row was deleted. RLS refuses a delete silently (0 rows),
+// e.g. when Estates has taken the report on in the meantime.
 export async function deleteReportRow(id) {
-  check(await supabase.from('reports').delete().eq('id', id))
+  const data = check(await supabase.from('reports').delete().eq('id', id).select('id'))
+  return data.length > 0
 }
 
 export async function uploadPhotoFile(path, blob) {
@@ -80,8 +83,10 @@ export async function insertPhotoRow(row) {
   check(await supabase.from('photos').upsert(row, { onConflict: 'id', ignoreDuplicates: true }))
 }
 
+// Returns whether a row was deleted (0 rows = refused by RLS, or already gone).
 export async function deletePhotoRow(id) {
-  check(await supabase.from('photos').delete().eq('id', id))
+  const data = check(await supabase.from('photos').delete().eq('id', id).select('id'))
+  return data.length > 0
 }
 
 export async function removePhotoFiles(paths) {

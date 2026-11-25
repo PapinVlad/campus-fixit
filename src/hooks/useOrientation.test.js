@@ -82,6 +82,37 @@ describe('useOrientation', () => {
     expect(result.current.isAbsolute).toBe(true)
   })
 
+  it('keeps following iOS readings after the first one', async () => {
+    const { result } = await requestOrientation()
+
+    fire('deviceorientation', { alpha: 10, beta: 90, absolute: false, webkitCompassHeading: 0 })
+    fire('deviceorientation', { alpha: 10, beta: 90, absolute: false, webkitCompassHeading: 50 })
+
+    expect(result.current.heading).toBeCloseTo(10) // moved, not frozen at 0
+  })
+
+  it('adds no listeners when the screen closed during the iOS prompt', async () => {
+    let answer
+    FakeOrientationEvent.requestPermission = () => new Promise((resolve) => (answer = resolve))
+    const addListener = vi.spyOn(window, 'addEventListener')
+    const { result, unmount } = renderHook(() => useOrientation())
+
+    let asking
+    act(() => {
+      asking = result.current.request()
+    })
+    unmount()
+    await act(async () => {
+      answer('granted')
+      await asking
+    })
+    delete FakeOrientationEvent.requestPermission
+
+    const added = addListener.mock.calls.map(([type]) => type)
+    expect(added).not.toContain('deviceorientation')
+    addListener.mockRestore()
+  })
+
   it('smooths the readings instead of jumping', async () => {
     const { result } = await requestOrientation()
 

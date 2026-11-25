@@ -67,17 +67,23 @@ async function sendUploadPhoto(entry, userId) {
   return {}
 }
 
+// Rows first, files only if the row was really deleted. RLS refuses some
+// deletes without an error (0 rows: e.g. Estates took the report on while
+// the reporter was offline); the files must then stay, or the server would
+// keep photo rows pointing at missing files. The worst case the other way
+// round is a file left over in Storage, never lost evidence.
 async function sendDeletePhoto(entry) {
-  await api.removePhotoFiles([photoPath(entry.reportUuid, entry.photoUuid)])
-  await api.deletePhotoRow(entry.photoUuid)
+  const deleted = await api.deletePhotoRow(entry.photoUuid)
+  if (deleted) await api.removePhotoFiles([photoPath(entry.reportUuid, entry.photoUuid)])
   return {}
 }
 
 async function sendDeleteReport(entry) {
-  // Files first: deleting the row removes the photo rows (cascade), but
-  // Storage files are not part of the database and would be left behind.
-  await api.removePhotoFiles(entry.photoUuids.map((uuid) => photoPath(entry.reportUuid, uuid)))
-  await api.deleteReportRow(entry.reportUuid)
+  // Deleting the row also removes its photo rows (ON DELETE CASCADE).
+  const deleted = await api.deleteReportRow(entry.reportUuid)
+  if (deleted) {
+    await api.removePhotoFiles(entry.photoUuids.map((uuid) => photoPath(entry.reportUuid, uuid)))
+  }
   return {}
 }
 

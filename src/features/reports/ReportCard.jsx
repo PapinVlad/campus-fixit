@@ -9,9 +9,8 @@ import StatusBadge from './StatusBadge.jsx'
 import SyncBadge from './SyncBadge.jsx'
 
 // One row in a report list. The whole row is a link to the detail screen.
-// `aside` is an optional extra line (the Queue puts the distance there);
 // `selected` marks the report open next to the list on a tablet.
-export default function ReportCard({ report, aside = null, selected = false }) {
+export default function ReportCard({ report, selected = false }) {
   return (
     <Link
       to={`/reports/${report.id}`}
@@ -40,7 +39,6 @@ export default function ReportCard({ report, aside = null, selected = false }) {
             {formatRelativeTime(report.createdAt)}
           </time>
         </div>
-        {aside}
       </div>
     </Link>
   )

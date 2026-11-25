@@ -11,6 +11,14 @@ describe('describeSyncError', () => {
     expect(describeSyncError('503 Service Unavailable')).toBe('The server is busy or not answering.')
   })
 
+  it('does not read numbers inside ids or Storage errors as status codes', () => {
+    expect(describeSyncError('invalid input syntax for type uuid: "3f2a4019-77aa-4503-9e1c"')).toBe(
+      'Something went wrong while syncing.',
+    )
+    expect(describeSyncError('Object not found in storage bucket')).toBe('Something went wrong while syncing.')
+    expect(describeSyncError('QuotaExceededError')).toBe('This device is out of storage.')
+  })
+
   it('falls back to a general sentence, and to null without an error', () => {
     expect(describeSyncError('Something odd')).toBe('Something went wrong while syncing.')
     expect(describeSyncError(null)).toBeNull()

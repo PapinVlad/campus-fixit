@@ -1,10 +1,11 @@
-import { ClipboardCheck, Navigation } from 'lucide-react'
+import { ClipboardCheck, MapPinOff, Navigation } from 'lucide-react'
 import { useState } from 'react'
 import { Navigate } from 'react-router'
 import EmptyState from '../../components/EmptyState.jsx'
 import Skeleton from '../../components/Skeleton.jsx'
 import { useGeolocation } from '../../hooks/useGeolocation.js'
 import { useMediaQuery, WIDE_LAYOUT } from '../../hooks/useMediaQuery.js'
+import { useOnlineStatus } from '../../hooks/useOnlineStatus.js'
 import { useReports } from '../../hooks/useReports.js'
 import { useRole } from '../../hooks/useRole.js'
 import { sortQueue, summariseQueue } from '../../lib/queue.js'
@@ -39,6 +40,7 @@ export default function QueueScreen() {
   const { reports, loading } = useReports({ category, status, hideResolved: true })
   const geolocation = useGeolocation()
   const wide = useMediaQuery(WIDE_LAYOUT)
+  const { online } = useOnlineStatus()
 
   // The role is not known yet (profile still loading): show nothing rather
   // than send an Estates user away. A reporter has no queue.
@@ -142,33 +144,39 @@ export default function QueueScreen() {
         </EmptyState>
       )}
 
-      <ol className={`${controls.rowList} ${styles.list}`} aria-label="Open reports" hidden={items.length === 0}>
-        {items.map(({ report, distance }) => (
-          <li key={report.id}>
-            <QueueRow report={report} distance={distance} selected={report.id === selectedId} />
-          </li>
-        ))}
-      </ol>
+      {items.length > 0 && (
+        <ol className={`${controls.rowList} ${styles.list}`} aria-label="Open reports">
+          {items.map(({ report, distance }) => (
+            <li key={report.id}>
+              <QueueRow report={report} distance={distance} selected={report.id === selectedId} />
+            </li>
+          ))}
+        </ol>
+      )}
     </section>
   )
 
   if (!wide) return list
 
   // Tablet: the work list on the left, the same reports on a map on the right.
-  const located = items
-    .map((item) => item.report)
-    .filter((report) => report.lat !== null && report.lng !== null)
-
   return (
     <div className={styles.split}>
       <div className={styles.listPane}>{list}</div>
       <div className={styles.mapPane}>
-        <ReportsMap
-          reports={located}
-          selectedId={selectedId}
-          onSelect={handlePinSelect}
-          coords={position}
-        />
+        {/* Offline the tiles would be missing: say so instead of showing
+            pins on a grey square. */}
+        {online ? (
+          <ReportsMap
+            reports={reports}
+            selectedId={selectedId}
+            onSelect={handlePinSelect}
+            coords={position}
+          />
+        ) : (
+          <EmptyState icon={MapPinOff} title="Map unavailable offline">
+            The queue on the left still works; the map returns with the connection.
+          </EmptyState>
+        )}
       </div>
     </div>
   )

@@ -9,7 +9,9 @@ CLAUDE.md
 .agents/
 skills-lock.json
 PLAYBOOK.md
-docs/
+# docs/ stays local, except the DevOps demo script the README links to
+docs/*
+!docs/devops-demo.md
 
 # ==========================================
 # DEPENDENCIES
