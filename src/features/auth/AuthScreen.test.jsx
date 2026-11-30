@@ -103,8 +103,9 @@ describe('AuthScreen: create an account', () => {
       options: { data: { full_name: 'Sam Student' }, emailRedirectTo: window.location.origin },
     })
     expect(await screen.findByRole('status')).toHaveTextContent(
-      /We sent a link to sam@studentmail.uws.ac.uk/,
+      /Check your inbox at sam@studentmail.uws.ac.uk/,
     )
+    expect(screen.getByRole('status')).toHaveTextContent(/If you already have an account/)
 
     await user.click(screen.getByRole('button', { name: 'Back to sign in' }))
     expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument()

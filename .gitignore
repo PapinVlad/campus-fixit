@@ -86,3 +86,6 @@ Desktop.ini
 
 .vercel
 .env*
+
+# /brag-slim launch video output (local only)
+brag-output*/

@@ -49,11 +49,15 @@ export default function SignUpForm({ online }) {
   }
 
   // "Back to sign in" under the form takes the user on from here.
+  // Supabase can answer a sign-up for an address that already has an account
+  // exactly like a new one (so nobody can test which addresses are
+  // registered). The message therefore covers both cases.
   if (sentTo) {
     return (
       <p role="status" className={styles.notice}>
-        Account created. We sent a link to <strong>{sentTo}</strong>. Open it to confirm your email,
-        then sign in.
+        Check your inbox at <strong>{sentTo}</strong>. If this address is new, open the link we sent
+        to confirm your account, then sign in. If you already have an account, no new link comes:
+        go back and sign in, or use &ldquo;Forgot your password?&rdquo;.
       </p>
     )
   }

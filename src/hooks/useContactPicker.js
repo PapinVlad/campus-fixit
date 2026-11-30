@@ -1,13 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react'
 
-// TEMPORARY diagnostics (S6, Samsung bug: picked contact came back empty).
-// Every line starts with "[contacts]" so it is easy to filter in
-// chrome://inspect → Console. Remove the logInfo calls after the phone check.
-const LOG_PREFIX = '[contacts]'
-function logInfo(...values) {
-  console.info(LOG_PREFIX, ...values)
-}
-
 const WANTED = ['name', 'email', 'tel']
 
 // Contact Picker API: Chrome on Android only (not desktop, not iOS Safari).
@@ -30,18 +22,13 @@ export function useContactPicker() {
   const availableRef = useRef(null)
 
   useEffect(() => {
-    logInfo('feature detection', {
-      contactsInNavigator: 'contacts' in navigator,
-      ContactsManagerInWindow: 'ContactsManager' in window,
-      supported,
-    })
     if (!supported || typeof navigator.contacts.getProperties !== 'function') return
+    // If this fails, pick() simply asks for all the wanted fields.
     navigator.contacts.getProperties().then(
       (properties) => {
         availableRef.current = properties
-        logInfo('getProperties() =', JSON.stringify(properties))
       },
-      (error) => logInfo('getProperties() failed:', error.name, error.message),
+      () => {},
     )
   }, [supported])
 
@@ -55,24 +42,8 @@ export function useContactPicker() {
     if (requested.length === 0) {
       throw new Error(`This phone's contact picker offers none of: ${WANTED.join(', ')}`)
     }
-    logInfo('select() requested', JSON.stringify(requested))
 
-    let contacts
-    const startedAt = Date.now()
-    try {
-      contacts = await navigator.contacts.select(requested, { multiple: false })
-    } catch (error) {
-      logInfo('select() failed:', error.name, error.message)
-      throw error
-    }
-    // An empty answer while the page is still hidden, after a short time,
-    // points at Android blocking Chrome from the contacts, not at a user
-    // who closed the picker.
-    logInfo('select() returned', JSON.stringify(contacts), {
-      afterMs: Date.now() - startedAt,
-      visibilityAtAnswer: document.visibilityState,
-    })
-
+    const contacts = await navigator.contacts.select(requested, { multiple: false })
     if (!contacts || contacts.length === 0) return null // no contact came back
 
     // Every field is an array, because a contact can have several

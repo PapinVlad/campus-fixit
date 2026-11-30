@@ -1,5 +1,5 @@
 import { Contact } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import BottomSheet from '../../components/BottomSheet.jsx'
 import { deleteRecipient, saveRecipient } from '../../db/recipientsRepository.js'
 import { useContactPicker } from '../../hooks/useContactPicker.js'
@@ -29,25 +29,6 @@ export default function RecipientEditor({ category, recipient, onClose }) {
   const [pickerNote, setPickerNote] = useState(null)
   const [saveFailed, setSaveFailed] = useState(false)
 
-  // TEMPORARY diagnostics (S6 Samsung bug): does the sheet unmount or close
-  // while the picker has the page in the background?
-  useEffect(() => {
-    console.info('[contacts] recipient editor mounted for', category)
-    function handleVisibility() {
-      console.info('[contacts] page visibility:', document.visibilityState)
-    }
-    document.addEventListener('visibilitychange', handleVisibility)
-    return () => {
-      console.info('[contacts] recipient editor unmounted for', category)
-      document.removeEventListener('visibilitychange', handleVisibility)
-    }
-  }, [category])
-
-  function handleSheetClose() {
-    console.info('[contacts] sheet closed (dialog close event)')
-    onClose()
-  }
-
   // Called straight from the click: the picker needs the user gesture.
   async function handlePickContact() {
     setPickerNote(null)
@@ -55,7 +36,6 @@ export default function RecipientEditor({ category, recipient, onClose }) {
     try {
       contact = await contactPicker.pick()
     } catch (error) {
-      console.info('[contacts] pick failed:', error.name, error.message)
       // The browser's own reason, so a failure on a phone can be reported.
       setPickerNote(`Your contacts could not be opened (${error.name}: ${error.message}). Type the details below.`)
       return
@@ -69,7 +49,6 @@ export default function RecipientEditor({ category, recipient, onClose }) {
       )
       return
     }
-    console.info('[contacts] filling the form with', JSON.stringify(contact))
     setName(contact.name)
     setEmail(contact.email)
     setTel(contact.tel)
@@ -107,7 +86,7 @@ export default function RecipientEditor({ category, recipient, onClose }) {
   }
 
   return (
-    <BottomSheet open title={`Recipient for ${getCategoryLabel(category)}`} onClose={handleSheetClose}>
+    <BottomSheet open title={`Recipient for ${getCategoryLabel(category)}`} onClose={onClose}>
       {contactPicker.supported ? (
         <button type="button" className={controls.button} onClick={handlePickContact}>
           <Contact aria-hidden="true" size={20} />

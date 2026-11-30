@@ -12,7 +12,7 @@
 // Run by .github/workflows/deploy-agent.yml on every push to main:
 //   node agent.js
 // Needs VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID (secrets) and
-// PRODUCTION_URL (e.g. https://campus-fixit.vercel.app).
+// PRODUCTION_URL (e.g. https://campus-fixit-pink.vercel.app).
 
 import { spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'

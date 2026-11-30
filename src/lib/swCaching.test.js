@@ -37,7 +37,7 @@ describe('service worker caching rules', () => {
   })
 
   it('leaves the app’s own files and other hosts to the precache and the network', () => {
-    expect(ruleFor('https://campus-fixit.vercel.app/assets/index.js')).toBeUndefined()
+    expect(ruleFor('https://campus-fixit-pink.vercel.app/assets/index.js')).toBeUndefined()
     expect(ruleFor('https://example.com/picture.png')).toBeUndefined()
   })
 

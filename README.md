@@ -10,13 +10,17 @@ Reports are stored on the phone first (IndexedDB), so it works with no signal, a
 
 Built for UWS COMP10013 Dynamic Web Technologies (CW01).
 
+[![Campus FixIt: 20-second promo (click to play)](.github/readme/promo.jpg)](.github/readme/promo.mp4)
+
+20-second promo: click the picture to play it. Made from the app's own screens and fictional demo data. Map data © OpenStreetMap contributors; demo photos: Wikimedia Commons contributors (CC0 / CC BY / CC BY-SA); music: Sascha Ende, ende.app (CC BY 4.0).
+
 | Map | Report detail | Estates queue |
 |---|---|---|
 | ![Map](.github/readme/map.png) | ![Detail](.github/readme/detail.png) | ![Queue](.github/readme/queue.png) |
 
 Screenshots taken in demo mode (`npm run demo`) with fake backend data; same UI code as production. Demo photos: Wikimedia Commons, see [tools/demo/photos/README.md](tools/demo/photos/README.md) for authors and licences.
 
-- **Live app:** https://YOUR-PROJECT.vercel.app <!-- fill in -->
+- **Live app:** https://campus-fixit-pink.vercel.app
 - **Demo accounts** (for the marker):
 
   | Role | Email | Password |
@@ -160,7 +164,7 @@ The video demo script, including a deliberately broken deploy, is in `docs/devop
 2. Locally, run `npx vercel link` and pick the project. `.vercel/project.json` now contains `orgId` and `projectId`; the folder is git-ignored.
 3. GitHub → Settings → Secrets and variables → Actions:
    - **secrets:** `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`;
-   - **variable:** `PRODUCTION_URL` (e.g. `https://campus-fixit.vercel.app`).
+   - **variable:** `PRODUCTION_URL` (`https://campus-fixit-pink.vercel.app`).
 4. Vercel → Project → Settings → Environment Variables: `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` for Production and Preview.
 5. Vercel's own Git deployment of `main` is switched off in `vercel.json` (`git.deploymentEnabled.main: false`), so a push is deployed once, by the agent. Previews for other branches still work.
 
@@ -214,6 +218,7 @@ There are about 470 tests. They cover:
 
 - **No background sync.** Reports are sent while the app is open (at start, when the connection returns, every 60 s). A native app or Chrome's Background Sync API could send them with the app closed.
 - **Contact Picker and the north-referenced compass** (`deviceorientationabsolute`) exist only in Chromium on Android. Elsewhere, contacts are typed by hand and the heading may not be north-referenced, so the view cone is not drawn.
+- **Contact Picker on a Samsung phone:** Chrome opens its contact picker but returns no contact (an empty list after about 0.6 s, with no error), both in the installed app and in a normal Chrome tab. The app asks the browser correctly; the cause is in Chrome on that phone. The recipient form shows a message and the details are typed by hand.
 - **iOS Safari:** motion sensors need a permission tap, and the camera and storage are more limited. The app runs there but was tested mainly on Android Chrome.
 - **Offline map:** only tiles already viewed are cached (OpenStreetMap forbids bulk downloads). On an unseen area offline, the app switches to the list.
 - **No push notifications.** A reporter sees status changes the next time the app syncs.
